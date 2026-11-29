@@ -10,6 +10,8 @@ import os
 import types
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # test_app_routes.py imports the real Flask when it runs first in the
@@ -93,6 +95,25 @@ def test_to_float_rejects_non_finite_values():
     assert app.to_float("inf", 0.0) == 0.0
     assert app.to_float("-inf", 5.0) == 5.0
     assert app.to_float("42.5", 0.0) == 42.5
+
+
+def test_to_float_falls_back_on_unparseable_values():
+    # A string that does not parse at all ("abc", "12px") must fall
+    # back to the default like an empty field, instead of raising out
+    # of the form parser and losing the prediction.
+    assert app.to_float("abc", 3.0) == 3.0
+    assert app.to_float("12px", 3.0) == 3.0
+
+
+def test_get_features_returns_empty_without_a_model():
+    # With no model loaded there is no feature list to build against:
+    # the caller gets [] and the route renders the 503 page.
+    previous_get_model = app.get_model
+    app.get_model = lambda: None
+    try:
+        assert app.get_features() == []
+    finally:
+        app.get_model = previous_get_model
 
 
 def test_to_int_rejects_fractional_strings():
@@ -290,6 +311,14 @@ def test_positive_class_proba_handles_single_class_models():
     assert app.positive_class_proba([float("nan"), 0.5], [False, True]) == 0.5
 
 
+def test_positive_class_proba_returns_none_when_row_shorter_than_classes():
+    # A model whose predict_proba row is shorter than its classes_ has
+    # no column for the positive class: report unknown instead of
+    # indexing past the end of the row.
+    assert app.positive_class_proba([0.9], [False, True]) is None
+    assert app.positive_class_proba([0.9], [True, False]) == 0.9
+
+
 class _RaisingProbaModel:
     classes_ = [False, True]
 
@@ -324,6 +353,18 @@ class _OneDimensionalProbaModel:
 
 def test_safe_positive_proba_returns_none_for_1d_proba_row():
     assert app.safe_positive_proba(_OneDimensionalProbaModel(), [[0.0]]) is None
+
+
+class _NoClassesModel:
+    # predict_proba but no classes_: there is no positive-class column
+    # to index, so the probability is unknown rather than a crash.
+
+    def predict_proba(self, X):
+        return [[0.2, 0.8]]
+
+
+def test_safe_positive_proba_returns_none_without_classes():
+    assert app.safe_positive_proba(_NoClassesModel(), [[0.0]]) is None
 
 
 def test_interpret_prediction_handles_string_labels():
@@ -369,6 +410,11 @@ class _RankedImportanceModel:
     feature_importances_ = [0.1, float("nan"), 0.9]
 
 
+class _MixedImportanceModel:
+    feature_names_in_ = ["A", "B", "C"]
+    feature_importances_ = [0.5, "junk", 0.2]
+
+
 def test_top_feature_importances_handles_scalar_importances():
     # A retrained estimator can expose feature_importances_ as a scalar;
     # len() on it used to raise TypeError inside the dashboard route and
@@ -382,6 +428,25 @@ def test_top_feature_importances_ranks_and_drops_non_finite():
     )
     assert labels == ["Attack", "Total"]
     assert values == [0.9, 0.1]
+
+
+def test_top_feature_importances_skips_unparseable_values():
+    # One importance that float() cannot parse (a stray string from a
+    # retrained model) must not lose the whole ranking: skip it and
+    # rank the values that do parse.
+    labels, values = app.top_feature_importances(
+        _MixedImportanceModel(), ["A", "B", "C"]
+    )
+    assert labels == ["A", "C"]
+    assert values == [0.5, 0.2]
+
+
+def test_is_positive_label_returns_false_for_array_labels():
+    # Comparing an array label with == yields an array, and bool() on
+    # it raises: a class label that is itself an array must read as
+    # "not positive", not crash the probability lookup.
+    assert app._is_positive_label(np.array([1, 0])) is False
+    assert app._is_positive_label(np.array([True])) is True
     # Length mismatch: no usable ranking.
     assert app.top_feature_importances(_RankedImportanceModel(), ["Total"]) == ([], [])
     # No importances attribute at all.

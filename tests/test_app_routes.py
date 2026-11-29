@@ -231,3 +231,57 @@ def test_server_error_renders_error_page(client, monkeypatch):
     assert response.status_code == 500
     assert b"500" in response.data
     assert b"Something went wrong" in response.data
+
+
+def test_predict_renders_model_error_page_when_model_unavailable(
+    client, monkeypatch
+):
+    # / and /dashboard already render the branded 503 page without a
+    # model, but /predict had no route-level coverage: with a missing
+    # or corrupt pickle a prediction must answer 503 there too.
+    monkeypatch.setattr(app, "get_model", lambda: None)
+    monkeypatch.setattr(
+        app, "_model_error", "Model file not found: pokemon_model.pickle."
+    )
+
+    response = client.post("/predict", data={"Total": "390"})
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"Model file not found" in response.data
+
+
+def test_index_renders_model_error_for_corrupt_pickle(
+    client, monkeypatch, tmp_path
+):
+    # A pickle that cannot be unpickled must surface the branded 503
+    # page with the load error, not a 500: get_model() catches the
+    # failure and records it in _model_error for the error page.
+    bad_pickle = tmp_path / "pokemon_model.pickle"
+    bad_pickle.write_bytes(b"this is not a pickle")
+    monkeypatch.setattr(app, "MODEL_PATH", str(bad_pickle))
+    monkeypatch.setattr(app, "_model", None)
+    monkeypatch.setattr(app, "_model_error", None)
+
+    response = client.get("/")
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"Could not load the model" in response.data
+
+
+def test_index_renders_model_error_for_missing_pickle(
+    client, monkeypatch, tmp_path
+):
+    # The FileNotFoundError branch of get_model(): a fresh clone has
+    # no pickle yet, so the first visit must explain that instead of
+    # failing to start.
+    monkeypatch.setattr(app, "MODEL_PATH", str(tmp_path / "no-such-model.pickle"))
+    monkeypatch.setattr(app, "_model", None)
+    monkeypatch.setattr(app, "_model_error", None)
+
+    response = client.get("/")
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"Model file not found" in response.data
