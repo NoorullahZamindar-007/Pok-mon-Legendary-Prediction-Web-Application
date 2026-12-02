@@ -7,7 +7,11 @@ the stubbed 500 path do not touch it). The /dashboard tests stub the
 model so the page renders for real without the pickle.
 """
 
+import pickle
+import runpy
 import sys
+import threading
+import time
 import types
 from pathlib import Path
 
@@ -285,3 +289,86 @@ def test_index_renders_model_error_for_missing_pickle(
     assert response.status_code == 503
     assert b"Prediction model unavailable" in response.data
     assert b"Model file not found" in response.data
+
+
+def test_get_model_loads_pickle_once_under_concurrent_first_calls(monkeypatch):
+    # The lazy load is guarded by a lock with a second _model check
+    # inside it: eight threads racing the first request must still
+    # unpickle the model exactly once and all get the same object.
+    # Without the inner check every thread would load (and overwrite)
+    # the model once it got the lock.
+    stub_model = object()
+    calls = {"n": 0}
+    count_lock = threading.Lock()
+
+    def counting_load(*args, **kwargs):
+        with count_lock:
+            calls["n"] += 1
+        # Widen the race window so the other threads are waiting on
+        # the lock when the first load finishes.
+        time.sleep(0.01)
+        return stub_model
+
+    monkeypatch.setattr(app, "_model", None)
+    monkeypatch.setattr(app, "_model_error", None)
+    monkeypatch.setattr(pickle, "load", counting_load)
+
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(app.get_model()))
+        for _ in range(8)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert calls["n"] == 1
+    assert results == [stub_model] * 8
+
+
+def test_main_block_starts_server_with_validated_env(monkeypatch):
+    # The `if __name__ == "__main__"` block was the only untested code
+    # left in app.py: a malformed PORT must fall back to 5000 and
+    # FLASK_DEBUG must stay off unless explicitly "1", so a typo in
+    # the deploy config cannot crash startup or leak the debugger.
+    import flask
+
+    captured = {}
+
+    def fake_run(self, *args, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(flask.Flask, "run", fake_run)
+    monkeypatch.setenv("PORT", "abc")
+    monkeypatch.setenv("FLASK_HOST", "127.0.0.1")
+    monkeypatch.delenv("FLASK_DEBUG", raising=False)
+
+    runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "app.py"), run_name="__main__"
+    )
+
+    assert captured == {"host": "127.0.0.1", "port": 5000, "debug": False}
+
+
+def test_main_block_honours_valid_host_port_and_debug(monkeypatch):
+    # The other side of the startup config: valid env values must
+    # reach app.run untouched, including an out-of-range PORT falling
+    # back to 5000 instead of crashing app.run.
+    import flask
+
+    captured = {}
+
+    def fake_run(self, *args, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(flask.Flask, "run", fake_run)
+    monkeypatch.setenv("PORT", "70000")
+    monkeypatch.setenv("FLASK_HOST", "0.0.0.0")
+    monkeypatch.setenv("FLASK_DEBUG", "1")
+
+    runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "app.py"), run_name="__main__"
+    )
+
+    assert captured == {"host": "0.0.0.0", "port": 5000, "debug": True}
