@@ -7,8 +7,10 @@ the stubbed 500 path do not touch it). The /dashboard tests stub the
 model so the page renders for real without the pickle.
 """
 
+import os
 import pickle
 import runpy
+import subprocess
 import sys
 import threading
 import time
@@ -372,3 +374,39 @@ def test_main_block_honours_valid_host_port_and_debug(monkeypatch):
     )
 
     assert captured == {"host": "0.0.0.0", "port": 5000, "debug": True}
+
+
+def test_app_imports_when_numpy_core_alias_fails(tmp_path):
+    # The numpy._core alias block at the top of app.py is the only
+    # untested code left: a NumPy layout change (numpy 2 moved
+    # ``numpy.core`` to ``numpy._core``) can make ``_np.core`` raise,
+    # and the except-pass must let the app import anyway instead of
+    # failing startup. Exercised in a subprocess because the alias
+    # only runs at import time, with a stub numpy whose ``core``
+    # attribute is missing.
+    stub_dir = tmp_path / "stubs"
+    stub_dir.mkdir()
+    (stub_dir / "numpy.py").write_text(
+        "def __getattr__(name):\n"
+        "    raise AttributeError(f\"module 'numpy' has no attribute {name!r}\")\n"
+    )
+    repo_root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([str(stub_dir), str(repo_root)])
+    code = (
+        "import app, sys; "
+        "print('ALIAS_SKIPPED' if 'numpy._core' not in sys.modules "
+        "else 'ALIAS_APPLIED')"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "ALIAS_SKIPPED" in result.stdout
