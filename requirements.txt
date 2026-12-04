@@ -2,8 +2,14 @@
 # with: unpickling under a different scikit-learn/numpy warns (or
 # breaks) with InconsistentVersionWarning, and numpy 1.24.0 has no
 # Python 3.12 wheel, so a fresh install on 3.12 falls back to building
-# from source and fails. Verified 2026-11-16: with these pins the model
+# from source and fails. Verified 2026-12-04: with these pins the model
 # loads with no version warning and all routes/tests pass.
-Flask==3.0.3
+# Flask 3.1.3, not 3.0.3: every Flask below 3.1.3 omits the Vary:
+# Cookie header when the session is only key-checked (CVE-2026-27205,
+# low severity, needs a caching proxy to matter); it also pulls
+# Werkzeug>=3.1, closing the multipart DoS fixed in Werkzeug 3.0.6
+# (CVE-2024-49767). The Flask version does not affect pickle loading —
+# only the numpy/scikit-learn pins below do.
+Flask==3.1.3
 numpy==1.26.4
 scikit-learn==1.6.1
