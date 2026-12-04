@@ -86,6 +86,17 @@ def get_model():
         try:
             with open(MODEL_PATH, "rb") as f:
                 _model = pickle.load(f)
+            if _model is None:
+                # A pickle that unpickles to None contains no model:
+                # the load "succeeded", so without this check the 503
+                # page rendered the literal text "None" instead of an
+                # explanation. Treat it as a load failure like a
+                # corrupt pickle, so the error page says what to do.
+                _model_error = (
+                    f"Model file {os.path.basename(MODEL_PATH)} contains no model. "
+                    "Train the model with Pokemon.ipynb and place "
+                    "pokemon_model.pickle next to app.py."
+                )
         except FileNotFoundError:
             _model_error = (
                 f"Model file not found: {os.path.basename(MODEL_PATH)}. "

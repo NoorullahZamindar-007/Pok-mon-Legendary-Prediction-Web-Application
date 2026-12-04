@@ -276,6 +276,26 @@ def test_index_renders_model_error_for_corrupt_pickle(
     assert b"Could not load the model" in response.data
 
 
+def test_index_renders_model_error_for_empty_pickle(
+    client, monkeypatch, tmp_path
+):
+    # A pickle that unpickles to None contains no model: get_model()
+    # used to report success (no _model_error) and the 503 page
+    # rendered the literal text "None" in the error alert instead of
+    # an explanation.
+    empty_pickle = tmp_path / "pokemon_model.pickle"
+    empty_pickle.write_bytes(pickle.dumps(None))
+    monkeypatch.setattr(app, "MODEL_PATH", str(empty_pickle))
+    monkeypatch.setattr(app, "_model", None)
+    monkeypatch.setattr(app, "_model_error", None)
+
+    response = client.get("/")
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"contains no model" in response.data
+
+
 def test_index_renders_model_error_for_missing_pickle(
     client, monkeypatch, tmp_path
 ):
