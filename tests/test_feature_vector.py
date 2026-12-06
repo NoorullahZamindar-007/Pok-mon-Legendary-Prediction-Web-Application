@@ -5,6 +5,7 @@ here; the tests only exercise the pure parsing helpers, never the web
 server. Runnable with pytest or directly: ``python3 tests/test_feature_vector.py``.
 """
 
+import io
 import sys
 import os
 import types
@@ -48,7 +49,9 @@ if "flask" not in sys.modules:
     flask_stub.abort = lambda *a, **k: None
     flask_stub.jsonify = lambda obj, **k: obj
     flask_stub.render_template = lambda *a, **k: ""
-    flask_stub.request = types.SimpleNamespace(form={}, content_length=None)
+    flask_stub.request = types.SimpleNamespace(
+        form={}, content_length=None, stream=io.BytesIO(b"")
+    )
     flask_stub.redirect = lambda *a, **k: None
     flask_stub.url_for = lambda *a, **k: ""
     flask_stub.flash = lambda *a, **k: None

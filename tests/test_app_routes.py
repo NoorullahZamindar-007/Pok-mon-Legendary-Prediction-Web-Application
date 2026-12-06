@@ -7,6 +7,7 @@ the stubbed 500 path do not touch it). The /dashboard tests stub the
 model so the page renders for real without the pickle.
 """
 
+import io
 import os
 import pickle
 import runpy
@@ -105,6 +106,81 @@ def test_oversized_form_returns_413_even_when_model_unavailable(client, monkeypa
     assert response.status_code == 413
     assert b"413" in response.data
     assert b"Form too large" in response.data
+
+
+def _chunked_predict_environ(body):
+    """WSGI environ for a chunked POST: a body with no Content-Length.
+
+    The Flask test client always sends a Content-Length, so it cannot
+    build one. wsgi.input_terminated is what conforming servers
+    (gunicorn, the Werkzeug dev server) set for a de-chunked body;
+    without it Werkzeug returns an empty stream instead of enforcing
+    the cap, so a test without it would prove nothing.
+    """
+    return {
+        "REQUEST_METHOD": "POST",
+        "PATH_INFO": "/predict",
+        "SCRIPT_NAME": "",
+        "SERVER_NAME": "localhost",
+        "SERVER_PORT": "5000",
+        "SERVER_PROTOCOL": "HTTP/1.1",
+        "wsgi.version": (1, 0),
+        "wsgi.url_scheme": "http",
+        "wsgi.input": io.BytesIO(body),
+        "wsgi.errors": io.StringIO(),
+        "wsgi.multithread": False,
+        "wsgi.multiprocess": False,
+        "wsgi.run_once": False,
+        "wsgi.input_terminated": True,
+        "CONTENT_TYPE": "application/x-www-form-urlencoded",
+    }
+
+
+def _wsgi_status_and_body(environ):
+    status = {}
+
+    def start_response(status_line, _headers, exc_info=None):
+        status["code"] = int(status_line.split()[0])
+
+    return status, b"".join(app.app.wsgi_app(environ, start_response))
+
+
+def test_chunked_oversized_form_returns_413_even_when_model_unavailable(
+    client, monkeypatch
+):
+    # Same cap, chunked upload: with no Content-Length the route's
+    # declared-length check is skipped, so the form must be parsed
+    # before the model check for Flask's own 413 to fire — otherwise
+    # this answered 503 (the model page) for a 24 KB chunked form
+    # while the pickle was missing (verified live against the dev
+    # server with the pickle moved aside).
+    monkeypatch.setattr(app, "get_model", lambda: None)
+
+    status, data = _wsgi_status_and_body(
+        _chunked_predict_environ(b"Total=1&" * 3000)  # ~24 KB, over 16 KB
+    )
+
+    assert status["code"] == 413
+    assert b"413" in data
+    assert b"Form too large" in data
+
+
+def test_chunked_small_form_still_reaches_model_error_page(client, monkeypatch):
+    # Control for the chunked test above: a small chunked form parses
+    # fine, so with a missing model the route still answers the 503
+    # model page — the parse-before-model-check change must not turn
+    # every chunked submission into a 413.
+    monkeypatch.setattr(app, "get_model", lambda: None)
+    monkeypatch.setattr(
+        app, "_model_error", "Model file not found: pokemon_model.pickle."
+    )
+
+    status, data = _wsgi_status_and_body(
+        _chunked_predict_environ(b"Total=100&HP=60")
+    )
+
+    assert status["code"] == 503
+    assert b"Prediction model unavailable" in data
 
 
 def test_health_returns_ok(client):

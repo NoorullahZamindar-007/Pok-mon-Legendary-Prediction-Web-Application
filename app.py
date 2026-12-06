@@ -467,11 +467,30 @@ def predict():
         and request.content_length > limit
     ):
         abort(413)
+    # Parse the form before the model check: an oversized chunked
+    # upload (no Content-Length, so the check above is skipped) used
+    # to reach the 503 model page instead of 413 when the pickle was
+    # missing. Parsing here lets the size check below run first,
+    # whatever the model state; a normal form parses exactly as
+    # before, and build_feature_vector below reuses it.
+    form = request.form
+    if request.content_length is None and request.stream.read(1):
+        # A chunked body is parsed by Werkzeug with a single bounded
+        # read, so an oversized one is silently truncated to the cap
+        # instead of raising 413 — the prediction would run on partial
+        # data. request.stream is the same limited stream the parser
+        # used, so one more read raises 413 exactly when the body
+        # reached the cap (and returns b"" when the body ended inside
+        # it). The abort() is a fallback for a stream that returns the
+        # extra byte instead of raising. Only probed for
+        # unknown-length bodies: declared lengths are covered by the
+        # check above.
+        abort(413)
     model = get_model()
     if model is None:
         return model_unavailable()
     try:
-        X, x_dict = build_feature_vector(request.form, get_features())
+        X, x_dict = build_feature_vector(form, get_features())
     except ValueError as e:
         # ValueErrors from build_feature_vector are already user-friendly
         # (e.g. missing model features), so show them as-is.

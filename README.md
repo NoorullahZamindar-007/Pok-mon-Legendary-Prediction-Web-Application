@@ -139,7 +139,9 @@ enough — a fresh environment with just pytest fails at collection
 with `ModuleNotFoundError: No module named 'numpy'`. The suite covers form parsing and feature-vector building (clamping of
 out-of-range inputs, string-label handling, probability helpers) and the
 dashboard's feature-importance handling. The route tests cover the
-branded error pages (404/405/413/500), the 16 KB form-size cap, the
+branded error pages (404/405/413/500), the 16 KB form-size cap —
+including chunked uploads, which Werkzeug would otherwise silently
+truncate to the cap instead of rejecting — the
 `/health` liveness probe, and rendering `/dashboard` with a stub model. It also runs directly without
 pytest:
 
