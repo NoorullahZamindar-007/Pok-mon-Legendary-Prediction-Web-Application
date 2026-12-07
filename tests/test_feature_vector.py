@@ -225,6 +225,30 @@ def test_feature_vector_shape_and_order():
     assert vector2.shape == vector.shape
 
 
+def test_total_derived_from_base_stats_when_blank():
+    # The browser auto-fills Total from the six stats, but a
+    # curl/API-style POST bypasses the JS — the server silently
+    # accepted Total=0 with real stats. Derive it as the stats' sum
+    # instead, the same rule as the JS auto-fill.
+    form = FakeForm(
+        {
+            "HP": "60",
+            "Attack": "70",
+            "Defense": "60",
+            "Sp_Atk": "70",
+            "Sp_Def": "60",
+            "Speed": "70",
+        }
+    )
+    _, x = app.build_feature_vector(form, FULL_FEATURES)
+    assert x["Total"] == 390.0
+
+    # An explicitly entered Total is still honoured.
+    form = FakeForm({"Total": "600", "HP": "80"})
+    _, x = app.build_feature_vector(form, FULL_FEATURES)
+    assert x["Total"] == 600.0
+
+
 def test_display_inputs_hides_unset_one_hots():
     # The result table used to list every one-hot column, so ~20 rows
     # of 0.0 (every unpicked type and color) buried the values the
