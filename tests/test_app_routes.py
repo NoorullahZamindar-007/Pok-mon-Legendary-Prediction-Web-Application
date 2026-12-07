@@ -274,6 +274,41 @@ def test_predict_renders_result_with_real_model(client):
     assert b"Total" in response.data
 
 
+def test_predict_with_real_model_emits_no_feature_names_warning(client):
+    # build_feature_vector returns a bare ndarray, so sklearn warned
+    # on every prediction ("X does not have valid feature names..."),
+    # polluting the server logs. The prediction calls filter just that
+    # message now.
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        response = client.post(
+            "/predict",
+            data={
+                "Generation": "1",
+                "Catch_Rate": "45",
+                "Total": "390",
+                "HP": "60",
+                "Attack": "70",
+                "Defense": "60",
+                "Sp_Atk": "70",
+                "Sp_Def": "60",
+                "Speed": "70",
+                "Height_m": "1.0",
+                "Weight_kg": "10",
+                "Pr_Male": "0.5",
+                "Body_Style_new": "1",
+                "hasGender": "on",
+            },
+        )
+
+    assert response.status_code == 200
+    assert not [
+        w for w in caught if "valid feature names" in str(w.message)
+    ]
+
+
 def test_index_and_dashboard_render_model_error_page_when_model_unavailable(
     client, monkeypatch
 ):

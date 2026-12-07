@@ -3,6 +3,7 @@ import os
 import sys
 import pickle
 import threading
+import warnings
 import numpy as np 
 from flask import Flask, abort, jsonify, render_template, request, redirect, url_for, flash 
  
@@ -221,13 +222,23 @@ def build_feature_vector(form, features):
     # numeric inputs; base stats are capped at 255 in the games, so
     # Total cannot exceed 6 x 255 — a tampered value must not reach
     # the model as a wildly out-of-distribution feature.
-    put("Total", to_float(form.get("Total"), 0, minimum=0, maximum=1530))
-    put("HP", to_float(form.get("HP"), 0, minimum=0, maximum=255))
-    put("Attack", to_float(form.get("Attack"), 0, minimum=0, maximum=255))
-    put("Defense", to_float(form.get("Defense"), 0, minimum=0, maximum=255))
-    put("Sp_Atk", to_float(form.get("Sp_Atk"), 0, minimum=0, maximum=255))
-    put("Sp_Def", to_float(form.get("Sp_Def"), 0, minimum=0, maximum=255))
-    put("Speed", to_float(form.get("Speed"), 0, minimum=0, maximum=255))
+    # The six base stats first: when Total is blank/missing the browser
+    # auto-fill (static/js/app.js syncTotal) is the only thing keeping
+    # it consistent, and a curl/API-style POST bypasses it — the server
+    # silently accepted Total=0 with HP 60/Attack 70/... Derive it as
+    # the stats' sum here, the same rule as the JS. An explicitly
+    # entered Total is still honoured.
+    base_stats = {
+        name: to_float(form.get(name), 0, minimum=0, maximum=255)
+        for name in ("HP", "Attack", "Defense", "Sp_Atk", "Sp_Def", "Speed")
+    }
+    raw_total = form.get("Total")
+    if raw_total is None or (isinstance(raw_total, str) and not raw_total.strip()):
+        put("Total", sum(base_stats.values()))
+    else:
+        put("Total", to_float(raw_total, 0, minimum=0, maximum=1530))
+    for name, value in base_stats.items():
+        put(name, value)
 
     # Generation is 1-based; nine generations exist since Scarlet/Violet
     # (Gen 9, 2022). A tampered form value outside that range is clamped
@@ -343,6 +354,24 @@ def positive_class_proba(proba_row, classes):
     return None
 
 
+def _call_model_quietly(model, method, X):
+    """Call model.predict/predict_proba without the feature-names warning.
+
+    build_feature_vector returns a bare ndarray, so sklearn warns on
+    every prediction ("X does not have valid feature names, but ... was
+    fitted with feature names"). Harmless to the result, but it pollutes
+    the server logs on every single prediction. Filter just that
+    message; anything else still warns.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=".*valid feature names.*",
+            category=UserWarning,
+        )
+        return getattr(model, method)(X)
+
+
 def safe_positive_proba(model, X):
     """Probability of the positive class, or None when it cannot be computed.
 
@@ -358,7 +387,7 @@ def safe_positive_proba(model, X):
     if classes is None:
         return None
     try:
-        proba_row = model.predict_proba(X)[0]
+        proba_row = _call_model_quietly(model, "predict_proba", X)[0]
         # The row conversion itself can fail too: a model returning a
         # 1-D array makes [0] a scalar, and positive_class_proba then
         # raises TypeError on len() — the same lost-prediction failure
@@ -389,7 +418,7 @@ def first_prediction(model, X):
     answered. An empty result (or None) is still an error: there is
     no prediction to render.
     """
-    result = np.asarray(model.predict(X)).ravel()
+    result = np.asarray(_call_model_quietly(model, "predict", X)).ravel()
     if result.size == 0:
         raise ValueError("Model returned no prediction.")
     value = result[0]
