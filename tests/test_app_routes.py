@@ -183,6 +183,25 @@ def test_chunked_small_form_still_reaches_model_error_page(client, monkeypatch):
     assert b"Prediction model unavailable" in data
 
 
+def test_chunked_small_json_body_is_not_a_413(client, monkeypatch):
+    # request.form only consumes form bodies, so the chunked probe
+    # used to fire on any non-empty chunked body: a small chunked JSON
+    # POST got a misleading "Form too large" 413. With the model
+    # missing it must reach the 503 model page like a small chunked
+    # form does.
+    monkeypatch.setattr(app, "get_model", lambda: None)
+    monkeypatch.setattr(
+        app, "_model_error", "Model file not found: pokemon_model.pickle."
+    )
+
+    environ = _chunked_predict_environ(b'{"Total": 100}')
+    environ["CONTENT_TYPE"] = "application/json"
+    status, data = _wsgi_status_and_body(environ)
+
+    assert status["code"] == 503
+    assert b"Prediction model unavailable" in data
+
+
 def test_health_returns_ok(client):
     # Liveness probe: always 200 while the app is up. The model field
     # is not asserted — the probe must pass whether or not the pickle

@@ -6,6 +6,20 @@ import threading
 import warnings
 import numpy as np 
 from flask import Flask, abort, jsonify, render_template, request, redirect, url_for, flash 
+
+# build_feature_vector returns a bare ndarray, so sklearn warns on
+# every prediction ("X does not have valid feature names, but ... was
+# fitted with feature names"). Install the filter once at import:
+# the old per-call warnings.catch_warnings() mutated global warning
+# state, which is not thread-safe under the threaded dev server (one
+# thread's __exit__ could restore state another thread saved
+# mid-flight). The filter is identical on every call, so installing it
+# once buys nothing less and leaks nothing across threads.
+warnings.filterwarnings(
+    "ignore",
+    message=".*valid feature names.*",
+    category=UserWarning,
+)
  
 # ---- Fix for pickles created with newer numpy paths (numpy._core) ---- 
 # If your pickle throws: ModuleNotFoundError: No module named 'numpy._core'
@@ -358,18 +372,10 @@ def _call_model_quietly(model, method, X):
     """Call model.predict/predict_proba without the feature-names warning.
 
     build_feature_vector returns a bare ndarray, so sklearn warns on
-    every prediction ("X does not have valid feature names, but ... was
-    fitted with feature names"). Harmless to the result, but it pollutes
-    the server logs on every single prediction. Filter just that
-    message; anything else still warns.
+    every prediction (see the module-level filter above). Anything
+    else still warns.
     """
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message=".*valid feature names.*",
-            category=UserWarning,
-        )
-        return getattr(model, method)(X)
+    return getattr(model, method)(X)
 
 
 def safe_positive_proba(model, X):
@@ -503,7 +509,18 @@ def predict():
     # whatever the model state; a normal form parses exactly as
     # before, and build_feature_vector below reuses it.
     form = request.form
-    if request.content_length is None and request.stream.read(1):
+    # request.form only consumes the body for form mimetypes, so the
+    # probe below used to fire on any non-empty chunked body with a
+    # non-form Content-Type (e.g. a curl user posting JSON): the stream
+    # was untouched, read(1) returned a byte, and a small body got a
+    # misleading "Form too large" 413. Gate the probe to form bodies,
+    # where it is load-bearing (Werkzeug truncates those at the cap
+    # instead of raising).
+    if (
+        request.content_length is None
+        and getattr(request, "mimetype", "") in ("application/x-www-form-urlencoded", "multipart/form-data")
+        and request.stream.read(1)
+    ):
         # A chunked body is parsed by Werkzeug with a single bounded
         # read, so an oversized one is silently truncated to the cap
         # instead of raising 413 — the prediction would run on partial
