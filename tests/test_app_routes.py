@@ -293,39 +293,69 @@ def test_predict_renders_result_with_real_model(client):
     assert b"Total" in response.data
 
 
-def test_predict_with_real_model_emits_no_feature_names_warning(client):
+def test_predict_with_real_model_emits_no_feature_names_warning(tmp_path):
     # build_feature_vector returns a bare ndarray, so sklearn warned
     # on every prediction ("X does not have valid feature names..."),
-    # polluting the server logs. The prediction calls filter just that
-    # message now.
-    import warnings
+    # polluting the server logs. app.py installs an import-time filter
+    # for just that message — but an in-process assertion cannot
+    # observe it: pytest's own warning capture installs
+    # simplefilter("always") ahead of the app's ignore filter, so the
+    # warning is recorded here no matter what the app does (the
+    # previous version of this test failed for exactly that reason).
+    # Verify the real behaviour in a subprocess, where plain Python's
+    # default filters let the app's ignore filter govern — the same
+    # pattern as test_app_imports_when_numpy_core_alias_fails below.
+    probe = tmp_path / "probe_no_warning.py"
+    probe.write_text(
+        "import warnings\n"
+        "\n"
+        "import app\n"
+        "\n"
+        "client = app.app.test_client()\n"
+        "with warnings.catch_warnings(record=True) as caught:\n"
+        "    response = client.post(\n"
+        "        '/predict',\n"
+        "        data={\n"
+        "            'Generation': '1',\n"
+        "            'Catch_Rate': '45',\n"
+        "            'Total': '390',\n"
+        "            'HP': '60',\n"
+        "            'Attack': '70',\n"
+        "            'Defense': '60',\n"
+        "            'Sp_Atk': '70',\n"
+        "            'Sp_Def': '60',\n"
+        "            'Speed': '70',\n"
+        "            'Height_m': '1.0',\n"
+        "            'Weight_kg': '10',\n"
+        "            'Pr_Male': '0.5',\n"
+        "            'Body_Style_new': '1',\n"
+        "            'hasGender': 'on',\n"
+        "        },\n"
+        "    )\n"
+        "assert response.status_code == 200\n"
+        "names_warnings = [\n"
+        "    w for w in caught if 'valid feature names' in str(w.message)\n"
+        "]\n"
+        "print(\n"
+        "    'NO_FEATURE_NAMES_WARNING'\n"
+        "    if not names_warnings\n"
+        "    else 'WARNING_EMITTED'\n"
+        ")\n"
+    )
+    repo_root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(repo_root)
+    result = subprocess.run(
+        [sys.executable, str(probe)],
+        env=env,
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        response = client.post(
-            "/predict",
-            data={
-                "Generation": "1",
-                "Catch_Rate": "45",
-                "Total": "390",
-                "HP": "60",
-                "Attack": "70",
-                "Defense": "60",
-                "Sp_Atk": "70",
-                "Sp_Def": "60",
-                "Speed": "70",
-                "Height_m": "1.0",
-                "Weight_kg": "10",
-                "Pr_Male": "0.5",
-                "Body_Style_new": "1",
-                "hasGender": "on",
-            },
-        )
-
-    assert response.status_code == 200
-    assert not [
-        w for w in caught if "valid feature names" in str(w.message)
-    ]
+    assert result.returncode == 0, result.stderr
+    assert "NO_FEATURE_NAMES_WARNING" in result.stdout
 
 
 def test_index_and_dashboard_render_model_error_page_when_model_unavailable(
