@@ -16,6 +16,7 @@ The project demonstrates the complete machine learning lifecycle, including feat
 - Interactive dashboard showing feature importance  
 - Clean, responsive, and user-friendly interface  
 - Real-time prediction using a trained machine learning model  
+- Security headers on every response (nosniff, no framing, CSP)  
 
 ## Technology Stack 
 

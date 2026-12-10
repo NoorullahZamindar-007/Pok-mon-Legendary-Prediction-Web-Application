@@ -461,6 +461,30 @@ def handle_error(error):
     )
 
 
+@app.after_request
+def _add_security_headers(response):
+    """Hardening headers on every response, including error pages.
+
+    nosniff stops a crafted response being MIME-sniffed, DENY stops
+    the predictor being framed for clickjacking, and the CSP keeps
+    scripts, styles and fonts to the app itself plus the jsDelivr CDN
+    the pages already load Bootstrap, Bootstrap Icons and Chart.js
+    from (base.html, dashboard.html). The dashboard's inline script
+    that hands the chart its data needs 'unsafe-inline' for
+    script-src; there are no inline styles, so style-src stays tight.
+    """
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        "style-src 'self' https://cdn.jsdelivr.net; "
+        "font-src 'self' https://cdn.jsdelivr.net; "
+        "img-src 'self'; object-src 'none'; base-uri 'self'"
+    )
+    return response
+
+
 @app.route("/health", methods=["GET"])
 def health():
     """Liveness probe for PaaS/container hosts: always 200 while the

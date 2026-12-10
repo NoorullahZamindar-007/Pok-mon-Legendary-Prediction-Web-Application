@@ -212,6 +212,37 @@ def test_health_returns_ok(client):
     assert response.get_json()["status"] == "ok"
 
 
+def test_responses_carry_security_headers(client):
+    # The predictor page is framed and sniffed like any other page:
+    # nosniff stops MIME-sniffing, DENY stops clickjacking, and the
+    # CSP keeps scripts, styles and fonts to the app and the jsDelivr
+    # CDN the templates already load Bootstrap, icons and Chart.js
+    # from. The dashboard's inline chart-data script needs
+    # 'unsafe-inline' for script-src; there are no inline styles.
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Content-Security-Policy"] == (
+        "default-src 'self'; "
+        "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        "style-src 'self' https://cdn.jsdelivr.net; "
+        "font-src 'self' https://cdn.jsdelivr.net; "
+        "img-src 'self'; object-src 'none'; base-uri 'self'"
+    )
+
+
+def test_error_page_carries_security_headers(client):
+    # after_request must run on error pages too, not just the routes.
+    response = client.get("/no-such-page")
+
+    assert response.status_code == 404
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert "Content-Security-Policy" in response.headers
+
+
 class _StubModel:
     """Stand-in for the trained model: feature names + importances only."""
 

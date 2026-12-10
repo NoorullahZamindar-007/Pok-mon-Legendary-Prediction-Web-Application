@@ -45,6 +45,12 @@ if "flask" not in sys.modules:
 
             return deco
 
+        def after_request(self, *args, **kwargs):
+            def deco(func):
+                return func
+
+            return deco
+
     flask_stub.Flask = _Flask
     flask_stub.abort = lambda *a, **k: None
     flask_stub.jsonify = lambda obj, **k: obj
