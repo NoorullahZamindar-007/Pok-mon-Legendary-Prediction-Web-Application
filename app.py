@@ -21,17 +21,25 @@ warnings.filterwarnings(
     category=UserWarning,
 )
  
-# ---- Fix for pickles created with newer numpy paths (numpy._core) ---- 
+# ---- Fix for pickles created with newer numpy paths (numpy._core) ----
 # If your pickle throws: ModuleNotFoundError: No module named 'numpy._core'
-# this alias usually fixes it.
+# this alias usually fixes it. Only install it when numpy._core is
+# genuinely missing (numpy 1.x): on numpy 2 it already ships natively,
+# and overwriting sys.modules["numpy._core"] with the deprecated
+# numpy.core shim made every numpy._core import recurse until unpickling
+# the model died with "maximum recursion depth exceeded" — the whole app
+# answered 503 on numpy 2 even though the pickle loads fine there.
 try:
-    import numpy as _np
-    sys.modules["numpy._core"] = _np.core
-    sys.modules["numpy._core._multiarray_umath"] = _np.core._multiarray_umath 
-    sys.modules["numpy._core.multiarray"] = _np.core.multiarray 
-    sys.modules["numpy._core.umath"] = _np.core.umath    
-except Exception:
-    pass
+    import numpy._core  # noqa: F401  (exists natively on numpy >= 2)
+except ImportError:
+    try:
+        import numpy as _np
+        sys.modules["numpy._core"] = _np.core
+        sys.modules["numpy._core._multiarray_umath"] = _np.core._multiarray_umath
+        sys.modules["numpy._core.multiarray"] = _np.core.multiarray
+        sys.modules["numpy._core.umath"] = _np.core.umath
+    except Exception:
+        pass
 
 app = Flask(__name__)
 # The prediction form is ~2 KB; without a cap an unbounded POST body is

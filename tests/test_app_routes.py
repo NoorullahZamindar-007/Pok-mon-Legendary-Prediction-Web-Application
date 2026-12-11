@@ -621,3 +621,19 @@ def test_app_imports_when_numpy_core_alias_fails(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "ALIAS_SKIPPED" in result.stdout
+
+
+def test_numpy_core_alias_not_installed_when_numpy_core_exists():
+    # Regression test: on numpy 2, numpy._core ships natively, and
+    # app.py used to overwrite sys.modules["numpy._core"] with the
+    # deprecated numpy.core shim anyway — every numpy._core import then
+    # recursed until unpickling the model died with "maximum recursion
+    # depth exceeded", so the whole app answered 503 (the three
+    # real-model tests above failed for exactly that reason). The alias
+    # must only be installed when numpy._core is genuinely missing
+    # (numpy 1.x), where this test skips.
+    import numpy
+
+    if not hasattr(numpy, "_core"):
+        pytest.skip("numpy 1.x: the alias is expected here")
+    assert sys.modules["numpy._core"].__name__ == "numpy._core"
