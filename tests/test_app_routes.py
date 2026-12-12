@@ -487,6 +487,29 @@ def test_index_renders_model_error_for_empty_pickle(
     assert b"contains no model" in response.data
 
 
+def test_index_renders_model_error_for_non_model_pickle(
+    client, monkeypatch, tmp_path
+):
+    # A pickle of the wrong object (here a dict saved by mistake)
+    # unpickles fine, so get_model() used to cache it as the model:
+    # /health reported "loaded", the form rendered, and every
+    # prediction then failed with the generic flash. It must surface
+    # the same 503 explanation as the empty-pickle case, and must not
+    # be cached, so replacing the file recovers without a restart.
+    wrong_pickle = tmp_path / "pokemon_model.pickle"
+    wrong_pickle.write_bytes(pickle.dumps({"not": "a model"}))
+    monkeypatch.setattr(app, "MODEL_PATH", str(wrong_pickle))
+    monkeypatch.setattr(app, "_model", None)
+    monkeypatch.setattr(app, "_model_error", None)
+
+    response = client.get("/")
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"contains no model" in response.data
+    assert app._model is None
+
+
 def test_index_renders_model_error_for_missing_pickle(
     client, monkeypatch, tmp_path
 ):
@@ -510,7 +533,9 @@ def test_get_model_loads_pickle_once_under_concurrent_first_calls(monkeypatch):
     # unpickle the model exactly once and all get the same object.
     # Without the inner check every thread would load (and overwrite)
     # the model once it got the lock.
-    stub_model = object()
+    # A real model object: get_model() now rejects pickles without a
+    # callable predict(), so a bare object() would not be cached.
+    stub_model = types.SimpleNamespace(predict=lambda X: [True])
     calls = {"n": 0}
     count_lock = threading.Lock()
 
