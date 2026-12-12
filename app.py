@@ -108,18 +108,26 @@ def get_model():
         _model_error = None
         try:
             with open(MODEL_PATH, "rb") as f:
-                _model = pickle.load(f)
-            if _model is None:
+                loaded = pickle.load(f)
+            if loaded is None or not callable(getattr(loaded, "predict", None)):
                 # A pickle that unpickles to None contains no model:
                 # the load "succeeded", so without this check the 503
                 # page rendered the literal text "None" instead of an
-                # explanation. Treat it as a load failure like a
-                # corrupt pickle, so the error page says what to do.
+                # explanation. The same goes for a pickle of the wrong
+                # object entirely (a dict, a DataFrame, a list saved by
+                # mistake): it "loaded", /health reported it loaded and
+                # the form rendered, but every prediction then failed
+                # with the generic flash. Treat both as load failures
+                # like a corrupt pickle, so the error page says what to
+                # do — and do not cache the bad object, so replacing
+                # the file recovers without a restart.
                 _model_error = (
                     f"Model file {os.path.basename(MODEL_PATH)} contains no model. "
                     "Train the model with Pokemon.ipynb and place "
                     "pokemon_model.pickle next to app.py."
                 )
+            else:
+                _model = loaded
         except FileNotFoundError:
             _model_error = (
                 f"Model file not found: {os.path.basename(MODEL_PATH)}. "
@@ -365,8 +373,15 @@ def positive_class_proba(proba_row, classes):
             return None
         # A NaN/inf probability is not a usable percentage: report it
         # as unknown instead of rendering "nan%" on the result page.
-        value = float(proba_row[positive_idx])
-        return value if math.isfinite(value) else None
+        # The same goes for a value outside [0, 1] (a miscalibrated or
+        # hand-rolled predict_proba returning 1.5 rendered "150%") and
+        # for a non-numeric entry, whose float() conversion used to
+        # raise out of this helper instead of reporting unknown.
+        try:
+            value = float(proba_row[positive_idx])
+        except (TypeError, ValueError):
+            return None
+        return value if math.isfinite(value) and 0.0 <= value <= 1.0 else None
     if len(classes) == 1:
         # No positive label among a single class means that class is
         # the negative one (e.g. ["False"]): its Legendary probability

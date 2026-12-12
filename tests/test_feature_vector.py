@@ -344,6 +344,20 @@ def test_positive_class_proba_handles_single_class_models():
     assert app.positive_class_proba([float("nan"), 0.5], [False, True]) == 0.5
 
 
+def test_positive_class_proba_rejects_out_of_range_and_non_numeric_values():
+    # A probability outside [0, 1] is not a usable percentage: 1.5
+    # used to render as "150%" and -0.2 as "-20%" on the result page.
+    # Report unknown instead, like the non-finite case above.
+    assert app.positive_class_proba([0.5, 1.5], [False, True]) is None
+    assert app.positive_class_proba([-0.2, 0.5], [True, False]) is None
+    # The [0, 1] endpoints themselves are legitimate probabilities.
+    assert app.positive_class_proba([0.0, 1.0], [False, True]) == 1.0
+    assert app.positive_class_proba([1.0, 0.0], [False, True]) == 0.0
+    # A non-numeric entry used to raise ValueError out of the helper.
+    assert app.positive_class_proba([0.5, "high"], [False, True]) is None
+    assert app.positive_class_proba([0.5, None], [False, True]) is None
+
+
 def test_positive_class_proba_returns_none_when_row_shorter_than_classes():
     # A model whose predict_proba row is shorter than its classes_ has
     # no column for the positive class: report unknown instead of
