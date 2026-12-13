@@ -430,11 +430,14 @@ def interpret_prediction(prediction) -> bool:
     """Interpret a raw model prediction as a boolean.
 
     bool("False") is True, so a model retrained with string labels
-    would render every "Not Legendary" prediction as Legendary.
+    would render every "Not Legendary" prediction as Legendary. The
+    same applies to non-1 numeric labels: bool(2), bool(-1) and
+    bool(nan) are all True, so a model with classes [1, 2] rendered
+    every prediction Legendary while positive_class_proba treated
+    only 1 as the positive class. Share _is_positive_label so the
+    label and its probability can never disagree.
     """
-    if isinstance(prediction, str):
-        return prediction.strip().lower() in {"true", "1", "yes", "legendary"}
-    return bool(prediction)
+    return _is_positive_label(prediction)
 
 
 def first_prediction(model, X):

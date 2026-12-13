@@ -426,6 +426,13 @@ def test_interpret_prediction_handles_string_labels():
     assert app.interpret_prediction("1") is True
     assert app.interpret_prediction("0") is False
     assert app.interpret_prediction("maybe") is False
+    # Non-1 labels are not the positive class (bool(2)/bool(-1)/
+    # bool(nan) are True, which rendered every prediction Legendary
+    # for a [1, 2]-label model).
+    assert app.interpret_prediction(2) is False
+    assert app.interpret_prediction(-1) is False
+    assert app.interpret_prediction(float("nan")) is False
+    assert app.interpret_prediction(b"False") is False
 
 
 def test_positive_class_proba_handles_string_labels():
