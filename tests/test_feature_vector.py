@@ -274,6 +274,24 @@ def test_total_derived_from_base_stats_when_blank():
     _, x = app.build_feature_vector(form, FULL_FEATURES)
     assert x["Total"] == 600.0
 
+    # An unparseable or non-finite Total is no more usable than a
+    # blank one: it used to fall back to Total=0 via to_float while
+    # the real base stats were present.
+    for bad_total in ("abc", "nan", "inf", ""):
+        form = FakeForm(
+            {
+                "Total": bad_total,
+                "HP": "60",
+                "Attack": "70",
+                "Defense": "60",
+                "Sp_Atk": "70",
+                "Sp_Def": "60",
+                "Speed": "70",
+            }
+        )
+        _, x = app.build_feature_vector(form, FULL_FEATURES)
+        assert x["Total"] == 390.0
+
 
 def test_display_inputs_hides_unset_one_hots():
     # The result table used to list every one-hot column, so ~20 rows

@@ -269,16 +269,21 @@ def build_feature_vector(form, features):
     # it consistent, and a curl/API-style POST bypasses it — the server
     # silently accepted Total=0 with HP 60/Attack 70/... Derive it as
     # the stats' sum here, the same rule as the JS. An explicitly
-    # entered Total is still honoured.
+    # entered Total is still honoured. An unparseable or non-finite
+    # Total ("abc", "nan") is no more usable than a blank one, so it
+    # derives too instead of falling back to Total=0 via to_float.
     base_stats = {
         name: to_float(form.get(name), 0, minimum=0, maximum=255)
         for name in ("HP", "Attack", "Defense", "Sp_Atk", "Sp_Def", "Speed")
     }
-    raw_total = form.get("Total")
-    if raw_total is None or (isinstance(raw_total, str) and not raw_total.strip()):
+    try:
+        parsed_total = float(form.get("Total"))
+    except (TypeError, ValueError):
+        parsed_total = None
+    if parsed_total is None or not math.isfinite(parsed_total):
         put("Total", sum(base_stats.values()))
     else:
-        put("Total", to_float(raw_total, 0, minimum=0, maximum=1530))
+        put("Total", max(0.0, min(1530.0, parsed_total)))
     for name, value in base_stats.items():
         put(name, value)
 
