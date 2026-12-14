@@ -144,7 +144,19 @@ def get_features():
     model = get_model()
     if model is None:
         return []
-    return list(getattr(model, "feature_names_in_", []))
+    names = getattr(model, "feature_names_in_", [])
+    # A retrained/custom model can expose feature_names_in_ as None, a
+    # scalar, or a bare string: list(None)/list(42) raised TypeError
+    # and crashed /, /predict and /dashboard with a 500, while
+    # list("Total") silently split the name into single characters.
+    # Report no usable feature list instead — build_feature_vector
+    # then raises its friendly missing-feature error on /predict.
+    if names is None or isinstance(names, (str, bytes)):
+        return []
+    try:
+        return list(names)
+    except TypeError:
+        return []
 
 
 def model_unavailable():

@@ -125,6 +125,26 @@ def test_get_features_returns_empty_without_a_model():
         app.get_model = previous_get_model
 
 
+def test_get_features_tolerates_unusable_feature_names():
+    # A retrained/custom model can expose feature_names_in_ as None, a
+    # scalar, or a bare string: list(None) raised TypeError (crashing
+    # /, /predict and /dashboard with a 500) and list("Total") split
+    # the name into characters. No usable list means [], like no model.
+    previous_get_model = app.get_model
+    try:
+        for bad in (None, 42, "Total", b"Total"):
+            app.get_model = lambda bad=bad: types.SimpleNamespace(
+                feature_names_in_=bad
+            )
+            assert app.get_features() == []
+        app.get_model = lambda: types.SimpleNamespace(
+            feature_names_in_=["Total", "HP"]
+        )
+        assert app.get_features() == ["Total", "HP"]
+    finally:
+        app.get_model = previous_get_model
+
+
 def test_to_int_rejects_fractional_strings():
     # "3.9" used to truncate silently to 3 via int(float(...)); a
     # fractional string is not a valid integer input, so it must fall
