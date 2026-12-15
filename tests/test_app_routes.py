@@ -291,6 +291,12 @@ def test_index_renders_predictor_form_with_real_model(client):
     assert b"Legendary Prediction" in response.data
     assert b"Generation" in response.data
     assert b"RandomForestClassifier" in response.data
+    # The mobile nav toggle is icon-only: without an accessible name
+    # and state a screen reader announced just "button". Bootstrap
+    # keeps aria-expanded updated once it is present.
+    assert b'aria-label="Toggle navigation"' in response.data
+    assert b'aria-controls="nav"' in response.data
+    assert b'aria-expanded="false"' in response.data
 
 
 def test_predict_renders_result_with_real_model(client):
