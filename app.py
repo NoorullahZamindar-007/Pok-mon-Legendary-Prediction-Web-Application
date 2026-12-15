@@ -154,9 +154,17 @@ def get_features():
     if names is None or isinstance(names, (str, bytes)):
         return []
     try:
-        return list(names)
+        names = list(names)
     except TypeError:
         return []
+    # Non-string entries are just as unusable: nested lists crashed
+    # build_feature_vector's set(features) with "unhashable type"
+    # (a 500 on /predict), and integer entries silently built a
+    # vector against features that do not exist. np.str_ is a str
+    # subclass, so the real model's names pass unchanged.
+    if not all(isinstance(name, str) for name in names):
+        return []
+    return names
 
 
 def model_unavailable():

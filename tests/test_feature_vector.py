@@ -129,10 +129,13 @@ def test_get_features_tolerates_unusable_feature_names():
     # A retrained/custom model can expose feature_names_in_ as None, a
     # scalar, or a bare string: list(None) raised TypeError (crashing
     # /, /predict and /dashboard with a 500) and list("Total") split
-    # the name into characters. No usable list means [], like no model.
+    # the name into characters. Non-string entries (nested lists,
+    # ints, None) are equally unusable: nested lists crashed
+    # set(features) as unhashable, ints built a nonsense vector.
+    # No usable list means [], like no model.
     previous_get_model = app.get_model
     try:
-        for bad in (None, 42, "Total", b"Total"):
+        for bad in (None, 42, "Total", b"Total", [["Total"], ["HP"]], [1, "HP"], [None]):
             app.get_model = lambda bad=bad: types.SimpleNamespace(
                 feature_names_in_=bad
             )
