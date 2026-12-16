@@ -289,6 +289,9 @@ def test_index_renders_predictor_form_with_real_model(client):
 
     assert response.status_code == 200
     assert b"Legendary Prediction" in response.data
+    # Heading outline starts at h1 (dashboard/error pages already did;
+    # the predictor page used to start at h2).
+    assert b'<h1 class="h4 fw-bold mb-2">' in response.data
     assert b"Generation" in response.data
     assert b"RandomForestClassifier" in response.data
     # The mobile nav toggle is icon-only: without an accessible name
@@ -326,6 +329,8 @@ def test_predict_renders_result_with_real_model(client):
 
     assert response.status_code == 200
     assert b"Prediction Result" in response.data
+    assert b'<h1 class="h4 fw-bold mb-3">' in response.data
+    assert b'<h2 class="h5 fw-bold mb-3">' in response.data
     assert b"Probability (Legendary)" in response.data
     assert b"Total" in response.data
 
