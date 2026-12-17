@@ -288,6 +288,10 @@ def test_dashboard_renders_chart_with_stub_model(client, monkeypatch):
     assert b"importanceChart" in response.data
     assert b"window.__IMPORTANCE__" in response.data
     assert b"Total" in response.data
+    # A bare canvas is invisible to screen readers: it needs an image
+    # role and a label naming the most important feature.
+    assert b'role="img"' in response.data
+    assert b"Most important: Total (0.5)" in response.data
 
 
 def test_dashboard_shows_warning_without_importances(client, monkeypatch):

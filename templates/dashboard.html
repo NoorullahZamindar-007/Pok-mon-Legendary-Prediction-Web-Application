@@ -28,7 +28,14 @@
         </div>
 
         {% if top_labels and top_values %}
-          <canvas id="importanceChart" height="120"></canvas>
+          {# A bare canvas is invisible to screen readers: give it an
+             image role with a label naming the top feature, and
+             fallback text for browsers without canvas support. #}
+          <canvas id="importanceChart" height="120" role="img"
+                  aria-label="Bar chart of the top {{ top_labels | length }} feature importances. Most important: {{ top_labels[0] }} ({{ top_values[0] | round(3) }}).">
+            Bar chart of feature importances; most important feature:
+            {{ top_labels[0] }} ({{ top_values[0] | round(3) }}).
+          </canvas>
 
           <script>
             window.__IMPORTANCE__ = {
