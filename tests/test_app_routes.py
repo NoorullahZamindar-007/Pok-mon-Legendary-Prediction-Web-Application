@@ -224,6 +224,12 @@ def test_responses_carry_security_headers(client):
     assert response.status_code == 200
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
+    # No page URL leaks to the CDN, and device APIs the app never
+    # uses stay switched off.
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Permissions-Policy"] == (
+        "camera=(), microphone=(), geolocation=()"
+    )
     assert response.headers["Content-Security-Policy"] == (
         "default-src 'self'; "
         "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
@@ -241,6 +247,25 @@ def test_error_page_carries_security_headers(client):
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
     assert "Content-Security-Policy" in response.headers
+
+
+def test_flash_session_cookie_is_samesite_lax(client, monkeypatch):
+    # The session cookie only carries flash messages, but without
+    # SameSite it rode along on cross-site POSTs to /predict. A model
+    # missing required features makes /predict flash + redirect, which
+    # sets the cookie on the response.
+    class _MissingFeatures:
+        feature_names_in_ = ["HP"]
+
+        def predict(self, X):  # pragma: no cover - never reached
+            raise AssertionError
+
+    monkeypatch.setattr(app, "get_model", lambda: _MissingFeatures())
+
+    response = client.post("/predict", data={})
+
+    assert response.status_code == 302
+    assert "SameSite=Lax" in response.headers["Set-Cookie"]
 
 
 class _StubModel:

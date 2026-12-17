@@ -50,6 +50,10 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 # SECRET_KEY in production because anyone with the default key can forge
 # session cookies.
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key")
+# The session only carries flash messages, but without SameSite the
+# cookie rides along on cross-site POSTs to /predict; Lax keeps it
+# first-party while still allowing normal top-level navigation.
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 if app.secret_key == "change-this-secret-key":
     print("WARNING: using the default Flask secret key; set the SECRET_KEY env var.") 
 
@@ -523,9 +527,16 @@ def _add_security_headers(response):
     from (base.html, dashboard.html). The dashboard's inline script
     that hands the chart its data needs 'unsafe-inline' for
     script-src; there are no inline styles, so style-src stays tight.
+    Referrer-Policy keeps the page URL out of requests to the CDN,
+    and Permissions-Policy switches off device APIs (camera, mic,
+    geolocation) this app never uses.
     """
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
