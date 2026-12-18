@@ -74,16 +74,24 @@
             </div>
 
             <div class="col-12">
-              <label class="form-label">Types (pick up to two)</label>
-              <div class="form-text mb-2">Pokemon have at most two types - only the first two selected are used.</div>
-              <div class="type-grid">
-                {% for t in type_features %}
-                  <label class="type-pill">
-                    <input type="checkbox" name="types" value="{{ t }}">
-                    <span>{{ t }}</span>
-                  </label>
-                {% endfor %}
-              </div>
+              {# A bare <label> with no for= named nothing: screen readers
+                 announced each type checkbox with no group name. A
+                 fieldset/legend gives the group its name, and the hint
+                 is wired up with aria-describedby. fs-6 keeps the
+                 legend at the old label size (Bootstrap legends are
+                 heading-sized by default). #}
+              <fieldset aria-describedby="types-hint">
+                <legend class="form-label fs-6">Types (pick up to two)</legend>
+                <div class="form-text mb-2" id="types-hint">Pokemon have at most two types - only the first two selected are used.</div>
+                <div class="type-grid">
+                  {% for t in type_features %}
+                    <label class="type-pill">
+                      <input type="checkbox" name="types" value="{{ t }}">
+                      <span>{{ t }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
             </div>
 
             <div class="col-12 d-grid">

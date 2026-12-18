@@ -329,6 +329,11 @@ def test_index_renders_predictor_form_with_real_model(client):
     assert b'aria-label="Toggle navigation"' in response.data
     assert b'aria-controls="nav"' in response.data
     assert b'aria-expanded="false"' in response.data
+    # The type checkboxes are a named group (fieldset/legend), not a
+    # bare <label> with no for= that named nothing for screen readers.
+    assert b'<fieldset aria-describedby="types-hint">' in response.data
+    assert b"Types (pick up to two)</legend>" in response.data
+    assert b'id="types-hint"' in response.data
 
 
 def test_predict_renders_result_with_real_model(client):
