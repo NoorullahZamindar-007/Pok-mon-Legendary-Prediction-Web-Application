@@ -81,6 +81,13 @@ def test_get_predict_returns_branded_405_page(client):
     assert b"405" in response.data
     assert b"Method not allowed" in response.data
     assert b"Back to the predictor" in response.data
+    # A 405 must say which methods are allowed (Allow header); the
+    # branded handler used to drop Flask's, so nothing told clients
+    # /predict wants POST. The index route is GET-only the same way.
+    assert "POST" in response.headers["Allow"]
+    index_response = client.post("/")
+    assert index_response.status_code == 405
+    assert "GET" in index_response.headers["Allow"]
 
 
 def test_oversized_form_returns_413_page(client):

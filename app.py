@@ -508,11 +508,20 @@ def handle_error(error):
     title, message = _ERROR_MESSAGES.get(
         error.code, ("Something went wrong", "An unexpected error occurred.")
     )
+    # A 405 must carry an Allow header listing the methods the URL does
+    # accept (RFC 9110 §15.5.6); Flask's default error response sets it,
+    # but returning a bare (body, status) tuple here dropped it, so
+    # clients and crawlers could not tell /predict wants POST.
+    headers = {}
+    valid_methods = getattr(error, "valid_methods", None)
+    if valid_methods:
+        headers["Allow"] = ", ".join(valid_methods)
     return (
         render_template(
             "error.html", code=error.code, title=title, message=message
         ),
         error.code,
+        headers,
     )
 
 
