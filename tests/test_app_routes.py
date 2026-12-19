@@ -90,6 +90,20 @@ def test_get_predict_returns_branded_405_page(client):
     assert "GET" in index_response.headers["Allow"]
 
 
+def test_flash_error_is_announced_as_an_alert(client):
+    # A failed prediction redirects back to the form with only the
+    # flash box changed; without role="alert" a screen reader user
+    # heard the same page again and never learned it failed.
+    with client.session_transaction() as session:
+        session["_flashes"] = [("message", "Prediction failed — please try again.")]
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b'class="alert alert-danger" role="alert"' in response.data
+    assert "Prediction failed".encode() in response.data
+
+
 def test_oversized_form_returns_413_page(client):
     # MAX_CONTENT_LENGTH is 16 KB: a 20 KB form must hit the 413
     # handler, not the bare Flask default page.

@@ -39,7 +39,10 @@
 
     {% with messages = get_flashed_messages() %}
       {% if messages %}
-        <div class="alert alert-danger">
+        {# role="alert" (Bootstrap's own alert pattern): a failed
+           prediction redirects back here with only this box changed,
+           so without it screen readers never announced the error. #}
+        <div class="alert alert-danger" role="alert">
           {% for msg in messages %} <div>{{ msg }}</div> {% endfor %}
         </div>
       {% endif %}
