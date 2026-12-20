@@ -561,6 +561,26 @@ def test_unknown_color_and_type_degrade_to_all_zero_one_hots():
     assert x["Total"] == 600.0
 
 
+def test_boolean_fields_accept_api_style_true_values():
+    # A ticked browser checkbox sends "on", but a curl/API-style POST
+    # naturally sends "true"/"1"/"yes": those used to encode as 0, so
+    # hasGender=true reached the model as "no gender".
+    for value in ("on", "true", "True", "1", "yes", " ON "):
+        form = FakeForm({"hasGender": value, "hasMegaEvolution": value})
+        _, x = app.build_feature_vector(form, FULL_FEATURES)
+        assert x["hasGender"] == 1.0, value
+        assert x["hasMegaEvolution"] == 1.0, value
+    for value in ("off", "false", "0", "no", "", "banana"):
+        form = FakeForm({"hasGender": value, "hasMegaEvolution": value})
+        _, x = app.build_feature_vector(form, FULL_FEATURES)
+        assert x["hasGender"] == 0.0, value
+        assert x["hasMegaEvolution"] == 0.0, value
+    # Unticked checkboxes send nothing at all.
+    _, x = app.build_feature_vector(FakeForm({}), FULL_FEATURES)
+    assert x["hasGender"] == 0.0
+    assert x["hasMegaEvolution"] == 0.0
+
+
 def test_dashboard_degrades_gracefully_for_scalar_importances():
     # End-to-end through the route: a scalar-importance model must render
     # (stubbed render_template returns ""), not raise.

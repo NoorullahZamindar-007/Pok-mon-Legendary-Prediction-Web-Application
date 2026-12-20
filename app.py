@@ -233,6 +233,18 @@ def to_int(val, default=0, minimum=None, maximum=None):
     return result
 
 
+def _form_bool(val):
+    """Read a boolean form field as 1.0/0.0.
+
+    A ticked browser checkbox sends "on" and an unticked one sends
+    nothing, but a curl/API-style POST naturally sends "true", "1" or
+    "yes" — the old ``== "on"`` check silently encoded those as 0, so
+    hasGender=true reached the model as "no gender". Anything else
+    ("off", "false", "0", absent, garbage) stays 0.
+    """
+    return 1.0 if str(val).strip().lower() in {"on", "true", "1", "yes"} else 0.0
+
+
 # Battle stats every trained model must provide; a model missing one of
 # these cannot produce a meaningful prediction.
 _REQUIRED_FEATURES = {
@@ -305,8 +317,8 @@ def build_feature_vector(form, features):
     put("Generation", to_int(form.get("Generation"), 1, minimum=1, maximum=9))
 
     # bool-ish
-    put("hasGender", 1.0 if form.get("hasGender") == "on" else 0.0)
-    put("hasMegaEvolution", 1.0 if form.get("hasMegaEvolution") == "on" else 0.0)
+    put("hasGender", _form_bool(form.get("hasGender")))
+    put("hasMegaEvolution", _form_bool(form.get("hasMegaEvolution")))
 
     # proportion male (0..1)
     pr_male = max(0.0, min(1.0, to_float(form.get("Pr_Male"), 0.5)))
