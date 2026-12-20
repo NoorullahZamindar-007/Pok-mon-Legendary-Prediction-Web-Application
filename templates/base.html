@@ -17,6 +17,10 @@
 </head>
 
 <body>
+{# Skip link (Bootstrap's visually-hidden-focusable shows it only on
+   keyboard focus): without it, keyboard and screen-reader users tab
+   through the whole navbar on every page before reaching the form. #}
+<a class="visually-hidden-focusable" href="#main-content">Skip to main content</a>
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom border-dark-subtle">
   <div class="container">
     <a class="navbar-brand fw-bold" href="{{ url_for('index') }}">
@@ -34,7 +38,7 @@
   </div>
 </nav>
 
-<main class="py-4">
+<main id="main-content" tabindex="-1" class="py-4">
   <div class="container">
 
     {% with messages = get_flashed_messages() %}

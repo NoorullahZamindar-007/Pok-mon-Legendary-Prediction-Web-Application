@@ -104,6 +104,20 @@ def test_flash_error_is_announced_as_an_alert(client):
     assert "Prediction failed".encode() in response.data
 
 
+def test_pages_offer_a_skip_link_to_the_main_content(client):
+    # Without a skip link, keyboard and screen-reader users tab through
+    # the whole navbar on every page before reaching the content. The
+    # link must come before the nav and point at a focusable <main>.
+    response = client.get("/no-such-page")
+
+    assert response.status_code == 404
+    skip = b'<a class="visually-hidden-focusable" href="#main-content">'
+    assert skip in response.data
+    assert b"Skip to main content" in response.data
+    assert b'<main id="main-content" tabindex="-1"' in response.data
+    assert response.data.index(skip) < response.data.index(b"<nav")
+
+
 def test_oversized_form_returns_413_page(client):
     # MAX_CONTENT_LENGTH is 16 KB: a 20 KB form must hit the 413
     # handler, not the bare Flask default page.
