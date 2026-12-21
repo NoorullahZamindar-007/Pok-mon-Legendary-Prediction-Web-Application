@@ -31,8 +31,11 @@
     </button>
     <div id="nav" class="collapse navbar-collapse">
       <ul class="navbar-nav ms-auto">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}"><i class="bi bi-magic me-1"></i>Predict</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('dashboard') }}"><i class="bi bi-bar-chart me-1"></i>Dashboard</a></li>
+        {# aria-current + Bootstrap's .active: without them neither
+           screen-reader nor sighted users could tell which page the
+           navbar was on (both links rendered identically). #}
+        <li class="nav-item"><a class="nav-link{% if request.endpoint == 'index' %} active{% endif %}" href="{{ url_for('index') }}"{% if request.endpoint == 'index' %} aria-current="page"{% endif %}><i class="bi bi-magic me-1" aria-hidden="true"></i>Predict</a></li>
+        <li class="nav-item"><a class="nav-link{% if request.endpoint == 'dashboard' %} active{% endif %}" href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}><i class="bi bi-bar-chart me-1" aria-hidden="true"></i>Dashboard</a></li>
       </ul>
     </div>
   </div>

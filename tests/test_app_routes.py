@@ -118,6 +118,31 @@ def test_pages_offer_a_skip_link_to_the_main_content(client):
     assert response.data.index(skip) < response.data.index(b"<nav")
 
 
+def test_navbar_marks_the_current_page(client):
+    # Both navbar links rendered identically on every page, so screen
+    # readers (and sighted users) got no indication of which page they
+    # were on. Exactly one link carries aria-current="page" (and
+    # Bootstrap's .active), matching the page being served; the 404
+    # page is neither, so it marks none.
+    for path, current, other in [
+        ("/", b"Predict", b"Dashboard"),
+        ("/dashboard", b"Dashboard", b"Predict"),
+    ]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.data.count(b'aria-current="page"') == 1
+        assert b'class="nav-link active"' in response.data
+        current_at = response.data.index(b'aria-current="page"')
+        assert response.data.index(current, current_at) < response.data.index(
+            b"</a>", current_at
+        )
+        assert other not in response.data[current_at:response.data.index(b"</a>", current_at)]
+
+    response = client.get("/no-such-page")
+    assert response.status_code == 404
+    assert b'aria-current="page"' not in response.data
+
+
 def test_oversized_form_returns_413_page(client):
     # MAX_CONTENT_LENGTH is 16 KB: a 20 KB form must hit the 413
     # handler, not the bare Flask default page.
