@@ -37,6 +37,22 @@
             {{ top_labels[0] }} ({{ top_values[0] | round(3) }}).
           </canvas>
 
+          {# The canvas label above names only the top feature, so the
+             other eleven values were sighted-only. A visually hidden
+             table gives screen-reader users the same ranking the
+             chart draws. #}
+          <table class="visually-hidden">
+            <caption>Top {{ top_labels | length }} feature importances, most important first</caption>
+            <thead>
+              <tr><th scope="col">Feature</th><th scope="col">Importance</th></tr>
+            </thead>
+            <tbody>
+              {% for label in top_labels %}
+              <tr><th scope="row">{{ label }}</th><td>{{ top_values[loop.index0] | round(3) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
           <script>
             window.__IMPORTANCE__ = {
               labels: {{ top_labels | tojson }},

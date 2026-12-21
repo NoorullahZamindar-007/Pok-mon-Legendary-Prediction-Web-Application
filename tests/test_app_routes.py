@@ -352,6 +352,11 @@ def test_dashboard_renders_chart_with_stub_model(client, monkeypatch):
     # role and a label naming the most important feature.
     assert b'role="img"' in response.data
     assert b"Most important: Total (0.5)" in response.data
+    # The canvas label names only the top feature; a visually hidden
+    # table must carry every value for screen-reader users.
+    assert b'<table class="visually-hidden">' in response.data
+    for label, value in [(b"Total", b"0.5"), (b"HP", b"0.3"), (b"Attack", b"0.2")]:
+        assert b'<th scope="row">' + label + b"</th><td>" + value + b"</td>" in response.data
 
 
 def test_dashboard_shows_warning_without_importances(client, monkeypatch):
