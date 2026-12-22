@@ -561,6 +561,22 @@ def test_unknown_color_and_type_degrade_to_all_zero_one_hots():
     assert x["Total"] == 600.0
 
 
+def test_type_and_color_match_case_insensitively():
+    # The browser sends the canonical "Fire"/"Red", but a curl/API-style
+    # POST naturally sends "fire"/"red": the old exact match silently
+    # encoded those as no type and no color at all.
+    form = FakeForm(
+        {"Total": "600", "types": ["fire", " FLYING "], "color": " red "}
+    )
+    _, x = app.build_feature_vector(form, FULL_FEATURES)
+    assert x["Fire"] == 1.0 and x["Flying"] == 1.0
+    assert x["Red"] == 1.0
+    # The two-type cap still applies after normalising case.
+    form = FakeForm({"types": ["water", "grass", "electric"]})
+    _, x = app.build_feature_vector(form, FULL_FEATURES)
+    assert sum(x[t] for t in app.TYPE_FEATURES) == 2.0
+
+
 def test_boolean_fields_accept_api_style_true_values():
     # A ticked browser checkbox sends "on", but a curl/API-style POST
     # naturally sends "true"/"1"/"yes": those used to encode as 0, so

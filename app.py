@@ -342,14 +342,26 @@ def build_feature_vector(form, features):
 
     # types (multi-select): real Pokemon have at most two types, so an
     # 11-hot vector is input the model never saw in training. Keep only
-    # the first two selected types, in TYPE_FEATURES order.
-    selected_types = [t for t in TYPE_FEATURES if t in form.getlist("types")][:2]
+    # the first two selected types, in TYPE_FEATURES order. Match
+    # case-insensitively and ignore surrounding whitespace, like the
+    # boolean fields above: the browser sends the canonical "Fire",
+    # but a curl/API-style POST naturally sends "fire", which the old
+    # exact match silently encoded as no type at all.
+    submitted_types = {
+        str(t).strip().lower() for t in form.getlist("types")
+    }
+    selected_types = [
+        t for t in TYPE_FEATURES if t.lower() in submitted_types
+    ][:2]
     for t in TYPE_FEATURES:
         put(t, 1.0 if t in selected_types else 0.0)
 
-    # colors (single-select)
-    selected_color = form.get("color")
-    if selected_color in COLOR_FEATURES:
+    # colors (single-select), matched the same forgiving way.
+    submitted_color = str(form.get("color") or "").strip().lower()
+    selected_color = next(
+        (c for c in COLOR_FEATURES if c.lower() == submitted_color), None
+    )
+    if selected_color is not None:
         put(selected_color, 1.0)
 
     # Return np array in correct column order
