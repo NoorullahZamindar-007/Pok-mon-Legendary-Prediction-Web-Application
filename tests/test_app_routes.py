@@ -401,6 +401,50 @@ def test_index_renders_predictor_form_with_real_model(client):
     assert b'id="types-hint"' in response.data
 
 
+def test_auto_total_clamps_stats_to_the_server_range():
+    # The server clamps each base stat to 0..255 but honours an
+    # explicitly sent Total, so the auto-fill must clamp too: typing
+    # HP 999 used to send a Total that disagreed with the clamped
+    # stats the model predicts on. Run app.js under Node with a stub
+    # DOM and check the filled value.
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = """
+const fs = require("fs");
+const elements = {};
+function makeEl(id, value) {
+  return elements[id] = {
+    id, value, listeners: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  };
+}
+makeEl("Total", "390");
+makeEl("HP", "999"); makeEl("Attack", "-50"); makeEl("Defense", "60");
+makeEl("Sp_Atk", "70"); makeEl("Sp_Def", "60"); makeEl("Speed", "70");
+global.document = {
+  readyState: "complete",
+  getElementById: (id) => elements[id] || null,
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+// Initial sync already ran: 255 + 0 + 60 + 70 + 60 + 70.
+if (elements.Total.value !== 515) {
+  console.error("Total=" + elements.Total.value);
+  process.exit(1);
+}
+"""
+    app_js = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
+    result = subprocess.run(
+        [node, "-e", script, str(app_js)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_predict_renders_result_with_real_model(client):
     # The predict happy path was only ever exercised against a render
     # stub, so result.html itself (the probability line, the inputs

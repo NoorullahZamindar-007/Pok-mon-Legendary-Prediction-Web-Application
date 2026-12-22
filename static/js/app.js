@@ -72,7 +72,14 @@
   total.addEventListener("input", () => { manualTotal = true; });
   const syncTotal = () => {
     if (manualTotal) return;
-    total.value = stats.reduce((sum, el) => sum + (Number(el.value) || 0), 0);
+    // Clamp each stat to 0..255, the same range the server clamps
+    // them to: typing HP 999 (or -50) used to auto-fill a Total that
+    // disagreed with the clamped stats the model actually predicts
+    // on, because an explicitly sent Total is honoured as-is.
+    total.value = stats.reduce(
+      (sum, el) => sum + Math.min(255, Math.max(0, Number(el.value) || 0)),
+      0
+    );
   };
   stats.forEach((el) => el.addEventListener("input", syncTotal));
   syncTotal();
