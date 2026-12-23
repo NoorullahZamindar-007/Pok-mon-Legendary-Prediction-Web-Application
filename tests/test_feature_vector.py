@@ -577,6 +577,16 @@ def test_type_and_color_match_case_insensitively():
     assert sum(x[t] for t in app.TYPE_FEATURES) == 2.0
 
 
+def test_gray_spelling_maps_to_the_trained_grey_feature():
+    # The trained color feature is "Grey"; a US-English API client
+    # sending "gray" used to get an all-zero color vector.
+    for value in ("gray", " Gray ", "GREY"):
+        _, x = app.build_feature_vector(
+            FakeForm({"Total": "600", "color": value}), FULL_FEATURES
+        )
+        assert x["Grey"] == 1.0, value
+
+
 def test_boolean_fields_accept_api_style_true_values():
     # A ticked browser checkbox sends "on", but a curl/API-style POST
     # naturally sends "true"/"1"/"yes": those used to encode as 0, so

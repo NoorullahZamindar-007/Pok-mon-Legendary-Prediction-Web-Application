@@ -356,8 +356,13 @@ def build_feature_vector(form, features):
     for t in TYPE_FEATURES:
         put(t, 1.0 if t in selected_types else 0.0)
 
-    # colors (single-select), matched the same forgiving way.
+    # colors (single-select), matched the same forgiving way. The
+    # trained feature is spelled "Grey", but an API-style POST from a
+    # US-English client naturally sends "gray", which used to encode
+    # as no color at all.
     submitted_color = str(form.get("color") or "").strip().lower()
+    if submitted_color == "gray":
+        submitted_color = "grey"
     selected_color = next(
         (c for c in COLOR_FEATURES if c.lower() == submitted_color), None
     )
