@@ -607,6 +607,22 @@ def test_boolean_fields_accept_api_style_true_values():
     assert x["hasMegaEvolution"] == 0.0
 
 
+def test_genderless_pr_male_matches_training_imputation():
+    # Genderless Pokemon have no Pr_Male in the dataset; the notebook
+    # imputed the 77 missing values with exactly 0.5, so unticking
+    # hasGender while leaving Pr_Male at 0.875 used to send a
+    # combination no training row has. It must encode as 0.5, while a
+    # gendered Pokemon keeps the submitted proportion.
+    _, x = app.build_feature_vector(FakeForm({"Pr_Male": "0.875"}), FULL_FEATURES)
+    assert x["hasGender"] == 0.0
+    assert x["Pr_Male"] == 0.5
+    _, x = app.build_feature_vector(
+        FakeForm({"hasGender": "on", "Pr_Male": "0.875"}), FULL_FEATURES
+    )
+    assert x["hasGender"] == 1.0
+    assert x["Pr_Male"] == 0.875
+
+
 def test_dashboard_degrades_gracefully_for_scalar_importances():
     # End-to-end through the route: a scalar-importance model must render
     # (stubbed render_template returns ""), not raise.

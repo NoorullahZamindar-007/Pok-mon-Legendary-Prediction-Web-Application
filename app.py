@@ -317,11 +317,20 @@ def build_feature_vector(form, features):
     put("Generation", to_int(form.get("Generation"), 1, minimum=1, maximum=9))
 
     # bool-ish
-    put("hasGender", _form_bool(form.get("hasGender")))
+    has_gender = _form_bool(form.get("hasGender"))
+    put("hasGender", has_gender)
     put("hasMegaEvolution", _form_bool(form.get("hasMegaEvolution")))
 
-    # proportion male (0..1)
-    pr_male = max(0.0, min(1.0, to_float(form.get("Pr_Male"), 0.5)))
+    # proportion male (0..1). Genderless Pokemon have no Pr_Male in
+    # the dataset: the notebook imputed those 77 missing values with
+    # exactly 0.5, so every genderless training row is
+    # hasGender=0/Pr_Male=0.5. Unticking hasGender while leaving the
+    # Pr_Male field at e.g. 0.875 used to send that combination the
+    # model never saw; force the imputed value the same way.
+    if has_gender:
+        pr_male = max(0.0, min(1.0, to_float(form.get("Pr_Male"), 0.5)))
+    else:
+        pr_male = 0.5
     put("Pr_Male", pr_male)
 
     # size + catch: the tallest/heaviest real Pokemon are ~20 m / ~1000 kg,
