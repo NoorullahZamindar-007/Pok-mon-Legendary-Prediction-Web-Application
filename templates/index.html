@@ -96,7 +96,7 @@
 
             <div class="col-12 d-grid">
               <button class="btn btn-primary btn-lg">
-                <i class="bi bi-cpu me-2"></i>Predict Legendary
+                <i class="bi bi-cpu me-2" aria-hidden="true"></i>Predict Legendary
               </button>
             </div>
           </div>
@@ -109,7 +109,7 @@
   <div class="col-lg-7">
     <div class="card soft-card h-100">
       <div class="card-body p-4">
-        <h2 class="h4 fw-bold mb-2"><i class="bi bi-bar-chart me-2"></i>Quick Dashboard</h2>
+        <h2 class="h4 fw-bold mb-2"><i class="bi bi-bar-chart me-2" aria-hidden="true"></i>Quick Dashboard</h2>
         <p class="text-muted mb-4">
           See which features matter most for your model.
         </p>
@@ -122,7 +122,7 @@
                   <div class="text-muted small">Model</div>
                   <div class="fw-bold">{{ model_name }}</div>
                 </div>
-                <i class="bi bi-diagram-3 fs-2 text-primary"></i>
+                <i class="bi bi-diagram-3 fs-2 text-primary" aria-hidden="true"></i>
               </div>
               <div class="mt-3 small text-muted">
                 Your pickle model loads on first use.
@@ -137,7 +137,7 @@
                   <div class="text-muted small">Target</div>
                   <div class="fw-bold">isLegendary (True/False)</div>
                 </div>
-                <i class="bi bi-stars fs-2 text-warning"></i>
+                <i class="bi bi-stars fs-2 text-warning" aria-hidden="true"></i>
               </div>
               <div class="mt-3 small text-muted">
                 Result shows probability + final class.
@@ -150,7 +150,7 @@
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <div class="fw-bold">Top Feature Importances</div>
                 <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('dashboard') }}">
-                  Open Full Dashboard <i class="bi bi-arrow-right ms-1"></i>
+                  Open Full Dashboard <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                 </a>
               </div>
               <div class="text-muted small">Chart is available in Dashboard page.</div>
