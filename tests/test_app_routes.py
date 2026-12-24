@@ -816,3 +816,22 @@ def test_numpy_core_alias_not_installed_when_numpy_core_exists():
     if not hasattr(numpy, "_core"):
         pytest.skip("numpy 1.x: the alias is expected here")
     assert sys.modules["numpy._core"].__name__ == "numpy._core"
+
+
+def test_decorative_icons_are_hidden_from_screen_readers(client):
+    # Bootstrap Icons render via a private-use-area glyph in ::before;
+    # without aria-hidden some screen readers announce that glyph (or
+    # an unnamed element) next to every heading, button and nav link.
+    # The navbar/h1 icons were fixed earlier, but 15 others across the
+    # templates still lacked it. Every icon is decorative — the text
+    # beside it carries the meaning — so all of them must be hidden.
+    import re
+
+    for path in ("/", "/dashboard", "/no-such-page"):
+        response = client.get(path)
+        icons = re.findall(rb'<i class="bi [^>]*>', response.data)
+        assert icons, path
+        assert all(b'aria-hidden="true"' in icon for icon in icons), (
+            path,
+            icons,
+        )
