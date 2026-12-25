@@ -835,3 +835,39 @@ def test_decorative_icons_are_hidden_from_screen_readers(client):
             path,
             icons,
         )
+
+
+def test_empty_secret_key_env_falls_back_instead_of_breaking_flash(monkeypatch):
+    # A blank SECRET_KEY in a PaaS/container env template used to reach
+    # Flask as "": Flask treats that as no key at all, so every flash()
+    # raised RuntimeError and a failed prediction answered 500 instead
+    # of redirecting back to the form (and the default-key warning
+    # never printed). Empty must fall back like unset.
+    import flask
+
+    monkeypatch.setenv("SECRET_KEY", "")
+    globals_ = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "app.py"),
+        run_name="app_empty_secret_key",
+    )
+    flask_app = globals_["app"]
+    assert flask_app.secret_key == "change-this-secret-key"
+    with flask_app.test_request_context("/"):
+        flask.flash("Prediction failed — please try again.")
+        assert flask.get_flashed_messages() == [
+            "Prediction failed — please try again."
+        ]
+
+
+def test_form_hints_are_described_by_their_inputs(client):
+    # The Total and Body_Style_new hints sat in bare .form-text divs:
+    # sighted users read "auto-filled — edit to override" / "if
+    # unknown, keep default", but nothing associated them with their
+    # inputs, so screen readers tabbing to those fields never heard
+    # them (the types hint was already wired up this way).
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'aria-describedby="total-hint"' in response.data
+    assert b'id="total-hint"' in response.data
+    assert b'aria-describedby="body-style-hint"' in response.data
+    assert b'id="body-style-hint"' in response.data
