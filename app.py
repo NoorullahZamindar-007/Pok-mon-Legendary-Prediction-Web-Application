@@ -48,8 +48,12 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 # Read the session-signing key from the environment so every deployment can
 # use its own secret. The fallback keeps local development working; set
 # SECRET_KEY in production because anyone with the default key can forge
-# session cookies.
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key")
+# session cookies. An empty SECRET_KEY (a blank line in a PaaS/container
+# env template) must fall back too: Flask treats "" as no key at all, so
+# every flash() raised RuntimeError and prediction errors answered 500
+# instead of redirecting back to the form — and the warning below never
+# printed, because "" is not the default string it compares against.
+app.secret_key = os.environ.get("SECRET_KEY") or "change-this-secret-key"
 # The session only carries flash messages, but without SameSite the
 # cookie rides along on cross-site POSTs to /predict; Lax keeps it
 # first-party while still allowing normal top-level navigation.
