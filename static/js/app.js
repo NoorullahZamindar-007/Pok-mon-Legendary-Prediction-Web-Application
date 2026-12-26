@@ -50,10 +50,21 @@
   // ticked box used to be silently dropped. Prevent selecting a third.
   const boxes = document.querySelectorAll('input[type="checkbox"][name="types"]');
   if (!boxes.length) return;
+  const status = document.getElementById("types-status");
   boxes.forEach((box) => {
     box.addEventListener("change", () => {
       const checked = document.querySelectorAll('input[type="checkbox"][name="types"]:checked');
-      if (checked.length > 2) box.checked = false;
+      if (checked.length > 2) {
+        box.checked = false;
+        // Announce the rejection: silently flipping the box back off
+        // left screen-reader users with no reason for it.
+        if (status) {
+          status.textContent =
+            "Only two types can be selected. Uncheck one before choosing another.";
+        }
+      } else if (status) {
+        status.textContent = "";
+      }
     });
   });
 })();

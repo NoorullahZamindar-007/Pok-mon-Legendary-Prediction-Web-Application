@@ -760,7 +760,13 @@ if __name__ == "__main__":
     # Host/port are overridable so container and PaaS hosts that assign $PORT
     # (Render, Railway, ...) can start the app.
     app.run(
-        host=os.environ.get("FLASK_HOST", "127.0.0.1"),
+        # A blank FLASK_HOST (a blank line in a PaaS/container env
+        # template) must fall back like an unset one: Werkzeug binds
+        # host="" to 0.0.0.0, silently exposing the dev server on
+        # every interface instead of localhost, and a whitespace-only
+        # value crashes startup with a name-resolution error. Strip
+        # padding from a real value for the same reason.
+        host=os.environ.get("FLASK_HOST", "").strip() or "127.0.0.1",
         # A malformed PORT (e.g. "abc") used to crash the app at startup;
         # fall back to 5000 instead. _valid_port also rejects out-of-range
         # values (0, negative, >65535) that would crash app.run.
