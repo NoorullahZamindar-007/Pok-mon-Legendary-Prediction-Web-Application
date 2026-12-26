@@ -83,6 +83,10 @@
               <fieldset aria-describedby="types-hint">
                 <legend class="form-label fs-6">Types (pick up to two)</legend>
                 <div class="form-text mb-2" id="types-hint">Pokemon have at most two types - only the first two selected are used.</div>
+                {# app.js unchecks a third ticked type; without a live
+                   region that rejection was silent for screen-reader
+                   users, who only heard the box flip back off. #}
+                <div class="visually-hidden" id="types-status" aria-live="polite"></div>
                 <div class="type-grid">
                   {% for t in type_features %}
                     <label class="type-pill">

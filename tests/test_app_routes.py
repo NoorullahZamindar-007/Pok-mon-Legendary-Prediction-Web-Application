@@ -871,3 +871,89 @@ def test_form_hints_are_described_by_their_inputs(client):
     assert b'id="total-hint"' in response.data
     assert b'aria-describedby="body-style-hint"' in response.data
     assert b'id="body-style-hint"' in response.data
+
+
+def test_main_block_blank_flask_host_falls_back_to_localhost(monkeypatch):
+    # A blank FLASK_HOST (a blank line in a PaaS/container env
+    # template) used to reach app.run as "": Werkzeug binds that to
+    # 0.0.0.0, silently exposing the dev server on every interface
+    # instead of localhost, and a whitespace-only value crashed
+    # startup with a name-resolution error. Blank must fall back
+    # like unset, and padding around a real value must be stripped.
+    import flask
+
+    captured = {}
+
+    def fake_run(self, *args, **kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(flask.Flask, "run", fake_run)
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("FLASK_DEBUG", raising=False)
+
+    for value, expected in (
+        ("", "127.0.0.1"),
+        ("   ", "127.0.0.1"),
+        (" 0.0.0.0 ", "0.0.0.0"),
+    ):
+        monkeypatch.setenv("FLASK_HOST", value)
+        runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / "app.py"),
+            run_name="__main__",
+        )
+        assert captured["host"] == expected, value
+
+
+def test_third_type_rejection_is_announced(client):
+    # app.js unchecks a third ticked type (the server keeps only
+    # two), but the rejection was silent: a screen-reader user heard
+    # the box flip back off with no reason. The form must carry an
+    # aria-live status region and app.js must announce into it (and
+    # clear it once a type is unchecked again). Run app.js under
+    # Node with a stub DOM, like the auto-Total test above.
+    import shutil
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'id="types-status" aria-live="polite"' in response.data
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = """
+const fs = require("fs");
+const status = { textContent: "" };
+const boxes = [0, 1, 2].map(() => ({
+  checked: false, listeners: {},
+  addEventListener(name, fn) { this.listeners[name] = fn; },
+}));
+global.document = {
+  readyState: "complete",
+  getElementById: (id) => (id === "types-status" ? status : null),
+  querySelectorAll: (selector) =>
+    selector.endsWith(":checked") ? boxes.filter((b) => b.checked) : boxes,
+  addEventListener: () => {},
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+// Tick two types, then a third: it must flip back off and announce.
+boxes[0].checked = true; boxes[0].listeners.change();
+boxes[1].checked = true; boxes[1].listeners.change();
+boxes[2].checked = true; boxes[2].listeners.change();
+if (boxes[2].checked) { console.error("third type stayed checked"); process.exit(1); }
+if (!status.textContent.includes("Only two types")) {
+  console.error("status=" + JSON.stringify(status.textContent));
+  process.exit(1);
+}
+// Unchecking one clears the announcement.
+boxes[1].checked = false; boxes[1].listeners.change();
+if (status.textContent !== "") {
+  console.error("status not cleared: " + JSON.stringify(status.textContent));
+  process.exit(1);
+}
+"""
+    app_js = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
+    result = subprocess.run(
+        [node, "-e", script, str(app_js)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
