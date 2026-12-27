@@ -957,3 +957,79 @@ if (status.textContent !== "") {
         [node, "-e", script, str(app_js)], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_whitespace_secret_key_env_falls_back_instead_of_becoming_the_key(
+    monkeypatch,
+):
+    # A whitespace-only SECRET_KEY is the same blank env-template line
+    # as "" but with spaces: it is truthy, so it used to become the
+    # signing key itself ("   " — predictable, so session cookies are
+    # forgeable) and the default-key warning never printed. Padding
+    # around a real key is stripped, like FLASK_HOST.
+    for value, expected in (
+        ("   ", "change-this-secret-key"),
+        ("  a-real-secret  ", "a-real-secret"),
+    ):
+        monkeypatch.setenv("SECRET_KEY", value)
+        globals_ = runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / "app.py"),
+            run_name="app_whitespace_secret_key",
+        )
+        assert globals_["app"].secret_key == expected, value
+
+
+def test_pr_male_is_disabled_for_genderless_pokemon(client):
+    # The server encodes a genderless Pokemon's Pr_Male as 0.5 whatever
+    # the field holds, but the field stayed editable after unticking
+    # hasGender: typing 0.875 looked used while the result showed 0.5.
+    # app.js must disable it (showing 0.5) until hasGender is ticked
+    # again, including on load, when browsers restore an unticked
+    # hasGender without firing change. The hint explains why.
+    import shutil
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'aria-describedby="pr-male-hint"' in response.data
+    assert b'id="pr-male-hint"' in response.data
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = """
+const fs = require("fs");
+const hasGender = {
+  checked: false, listeners: {},
+  addEventListener(name, fn) { this.listeners[name] = fn; },
+};
+const prMale = { value: "0.875", disabled: false };
+const elements = { hasGender, Pr_Male: prMale };
+global.document = {
+  readyState: "complete",
+  getElementById: (id) => elements[id] || null,
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+// Restored unticked on load: disabled, showing the encoded 0.5.
+if (!prMale.disabled || prMale.value !== "0.5") {
+  console.error("on load: disabled=" + prMale.disabled + " value=" + prMale.value);
+  process.exit(1);
+}
+// Ticking hasGender re-enables it for editing.
+hasGender.checked = true; hasGender.listeners.change();
+if (prMale.disabled) { console.error("still disabled"); process.exit(1); }
+prMale.value = "0.875";
+// Unticking again disables it and shows 0.5, not the typed value.
+hasGender.checked = false; hasGender.listeners.change();
+if (!prMale.disabled || prMale.value !== "0.5") {
+  console.error("unticked: disabled=" + prMale.disabled + " value=" + prMale.value);
+  process.exit(1);
+}
+"""
+    app_js = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
+    result = subprocess.run(
+        [node, "-e", script, str(app_js)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr

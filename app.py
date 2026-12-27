@@ -53,7 +53,13 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 # every flash() raised RuntimeError and prediction errors answered 500
 # instead of redirecting back to the form — and the warning below never
 # printed, because "" is not the default string it compares against.
-app.secret_key = os.environ.get("SECRET_KEY") or "change-this-secret-key"
+# A whitespace-only value is the same blank line with spaces: it is
+# truthy, so it used to become the signing key itself — a predictable
+# "   " anyone can forge session cookies with — again with no warning.
+# Strip padding (as FLASK_HOST does) and fall back when nothing remains.
+app.secret_key = (
+    (os.environ.get("SECRET_KEY") or "").strip() or "change-this-secret-key"
+)
 # The session only carries flash messages, but without SameSite the
 # cookie rides along on cross-site POSTs to /predict; Lax keeps it
 # first-party while still allowing normal top-level navigation.
