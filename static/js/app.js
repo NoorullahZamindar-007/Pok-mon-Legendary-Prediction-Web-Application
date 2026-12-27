@@ -95,3 +95,22 @@
   stats.forEach((el) => el.addEventListener("input", syncTotal));
   syncTotal();
 })();
+(function () {
+  // The server encodes a genderless Pokemon's Pr_Male as the 0.5 the
+  // notebook imputed, whatever the field holds. Leaving the field
+  // editable after unticking hasGender let users type e.g. 0.875 and
+  // believe it was used, while the result page showed 0.5. Disable it
+  // (and show 0.5) until hasGender is ticked again; a disabled field
+  // is not submitted, which the server already defaults the same way.
+  // Sync on load too: browsers restore an unticked hasGender on
+  // back-navigation without firing change.
+  const hasGender = document.getElementById("hasGender");
+  const prMale = document.getElementById("Pr_Male");
+  if (!hasGender || !prMale) return;
+  const syncPrMale = () => {
+    prMale.disabled = !hasGender.checked;
+    if (!hasGender.checked) prMale.value = "0.5";
+  };
+  hasGender.addEventListener("change", syncPrMale);
+  syncPrMale();
+})();
