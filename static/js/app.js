@@ -79,18 +79,34 @@
     .map((name) => document.getElementById(name))
     .filter(Boolean);
   if (stats.length !== 6) return;
-  let manualTotal = false;
-  total.addEventListener("input", () => { manualTotal = true; });
+  // Clamp each stat to 0..255, the same range the server clamps
+  // them to: typing HP 999 (or -50) used to auto-fill a Total that
+  // disagreed with the clamped stats the model actually predicts
+  // on, because an explicitly sent Total is honoured as-is.
+  const clampedSum = () => stats.reduce(
+    (sum, el) => sum + Math.min(255, Math.max(0, Number(el.value) || 0)),
+    0
+  );
+  // A Total restored by the browser (back-navigation without bfcache)
+  // that is neither the page default nor the stats' sum is a manual
+  // override from before submitting: the initial sync used to
+  // overwrite it with the sum. A stale default (stats restored, Total
+  // reset) still auto-fills, as does a blank Total.
+  let manualTotal =
+    total.value.trim() !== "" &&
+    total.value !== total.defaultValue &&
+    Number(total.value) !== clampedSum();
+  total.addEventListener("input", () => {
+    // Clearing a manual Total hands control back to the auto-fill:
+    // manualTotal used to stay true forever, so the field stayed
+    // blank (or stale) however the stats changed afterwards. Do not
+    // refill immediately, so the user can type a replacement value
+    // into the empty field; the next stat edit refills it.
+    manualTotal = total.value.trim() !== "";
+  });
   const syncTotal = () => {
     if (manualTotal) return;
-    // Clamp each stat to 0..255, the same range the server clamps
-    // them to: typing HP 999 (or -50) used to auto-fill a Total that
-    // disagreed with the clamped stats the model actually predicts
-    // on, because an explicitly sent Total is honoured as-is.
-    total.value = stats.reduce(
-      (sum, el) => sum + Math.min(255, Math.max(0, Number(el.value) || 0)),
-      0
-    );
+    total.value = clampedSum();
   };
   stats.forEach((el) => el.addEventListener("input", syncTotal));
   syncTotal();

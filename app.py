@@ -584,6 +584,10 @@ def _add_security_headers(response):
     from (base.html, dashboard.html). The dashboard's inline script
     that hands the chart its data needs 'unsafe-inline' for
     script-src; there are no inline styles, so style-src stays tight.
+    form-action and frame-ancestors do not fall back to default-src,
+    so they are named explicitly: without them an injected form could
+    post to another origin and framing relied only on the legacy
+    X-Frame-Options header. The only form posts to /predict itself.
     Referrer-Policy keeps the page URL out of requests to the CDN,
     and Permissions-Policy switches off device APIs (camera, mic,
     geolocation) this app never uses.
@@ -599,7 +603,8 @@ def _add_security_headers(response):
         "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
         "style-src 'self' https://cdn.jsdelivr.net; "
         "font-src 'self' https://cdn.jsdelivr.net; "
-        "img-src 'self'; object-src 'none'; base-uri 'self'"
+        "img-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'none'"
     )
     return response
 
