@@ -295,7 +295,11 @@ def test_responses_carry_security_headers(client):
         "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
         "style-src 'self' https://cdn.jsdelivr.net; "
         "font-src 'self' https://cdn.jsdelivr.net; "
-        "img-src 'self'; object-src 'none'; base-uri 'self'"
+        "img-src 'self'; object-src 'none'; base-uri 'self'; "
+        # form-action/frame-ancestors do not fall back to
+        # default-src: without them an injected form could post
+        # elsewhere and framing relied only on X-Frame-Options.
+        "form-action 'self'; frame-ancestors 'none'"
     )
 
 
@@ -417,7 +421,9 @@ const fs = require("fs");
 const elements = {};
 function makeEl(id, value) {
   return elements[id] = {
-    id, value, listeners: {},
+    // defaultValue mirrors a real input's value attribute: app.js
+    // tells a stale page-default Total from a restored manual one.
+    id, value, defaultValue: value, listeners: {},
     addEventListener(name, fn) { this.listeners[name] = fn; },
   };
 }
@@ -1025,6 +1031,69 @@ prMale.value = "0.875";
 hasGender.checked = false; hasGender.listeners.change();
 if (!prMale.disabled || prMale.value !== "0.5") {
   console.error("unticked: disabled=" + prMale.disabled + " value=" + prMale.value);
+  process.exit(1);
+}
+"""
+    app_js = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
+    result = subprocess.run(
+        [node, "-e", script, str(app_js)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_manual_total_survives_restore_and_clearing_resumes_auto_fill():
+    # A manual Total override used to be lost two ways: the initial
+    # sync overwrote a browser-restored override with the stats' sum,
+    # and clearing the field never handed control back to the
+    # auto-fill (manualTotal stayed true, so later stat edits left
+    # Total blank). Run app.js under Node with a stub DOM.
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = """
+const fs = require("fs");
+const elements = {};
+function makeEl(id, value, defaultValue) {
+  return elements[id] = {
+    id, value, defaultValue: defaultValue ?? value, listeners: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  };
+}
+// Restored form: stats sum to the 390 default, Total was manually
+// overridden to 900 before submitting.
+makeEl("Total", "900", "390");
+makeEl("HP", "60"); makeEl("Attack", "70"); makeEl("Defense", "60");
+makeEl("Sp_Atk", "70"); makeEl("Sp_Def", "60"); makeEl("Speed", "70");
+global.document = {
+  readyState: "complete",
+  getElementById: (id) => elements[id] || null,
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+if (elements.Total.value !== "900") {
+  console.error("restored manual Total overwritten: " + elements.Total.value);
+  process.exit(1);
+}
+// Editing a stat must not clobber the manual override either.
+elements.HP.value = "100"; elements.HP.listeners.input();
+if (elements.Total.value !== "900") {
+  console.error("manual Total clobbered by stat edit: " + elements.Total.value);
+  process.exit(1);
+}
+// Clearing Total resumes auto-fill on the next stat edit (and does
+// not refill instantly, so a replacement value can be typed).
+elements.Total.value = ""; elements.Total.listeners.input();
+if (elements.Total.value !== "") {
+  console.error("cleared Total refilled instantly: " + elements.Total.value);
+  process.exit(1);
+}
+elements.HP.listeners.input();
+if (elements.Total.value !== 430) {
+  console.error("auto-fill did not resume: Total=" + elements.Total.value);
   process.exit(1);
 }
 """
