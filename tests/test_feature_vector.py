@@ -824,6 +824,15 @@ def test_predict_errors_on_empty_prediction():
     assert messages[0] == "Prediction failed — please try again."
 
 
+
+def test_to_float_overflow_clamps_instead_of_defaulting():
+    # "1e999" parses to inf; HP=999 clamps to 255, so an overflowing
+    # magnitude must clamp too instead of silently zeroing the stat.
+    assert app.to_float("1e999", 0, minimum=0, maximum=255) == 255.0
+    assert app.to_float("-1e999", 0, minimum=0, maximum=255) == 0.0
+    assert app.to_float("inf", 0, minimum=0, maximum=255) == 0.0
+
+
 if __name__ == "__main__":
     # Kept at the end of the file: Python executes top to bottom, so a
     # block placed earlier runs before later tests are defined — the old

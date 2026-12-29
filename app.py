@@ -212,7 +212,18 @@ def to_float(val, default=0.0, minimum=None, maximum=None):
     except Exception:
         result = float(default)
     if not math.isfinite(result):
-        result = float(default)
+        # An overflowing magnitude ("1e999") parses to inf but is a
+        # huge number, not a non-number: HP=999 clamps to the 255
+        # maximum, so 1e999 falling back to the default (0) silently
+        # zeroed the stat. Clamp overflow to the nearer bound; a
+        # literal inf/nan still falls back to the default.
+        raw = str(val).strip().lower() if val is not None else ""
+        if result == math.inf and maximum is not None and "inf" not in raw:
+            result = float(maximum)
+        elif result == -math.inf and minimum is not None and "inf" not in raw:
+            result = float(minimum)
+        else:
+            result = float(default)
     if minimum is not None:
         result = max(minimum, result)
     if maximum is not None:

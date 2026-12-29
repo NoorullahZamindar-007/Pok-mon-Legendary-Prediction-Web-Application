@@ -51,6 +51,23 @@
   const boxes = document.querySelectorAll('input[type="checkbox"][name="types"]');
   if (!boxes.length) return;
   const status = document.getElementById("types-status");
+  // Sync on load too (like Pr_Male/Total below): browsers can restore
+  // three ticked type boxes on back-navigation without firing change,
+  // and the form then showed three types while the server silently
+  // kept only the first two. Uncheck extras beyond the first two —
+  // the ones the server would keep — and say so.
+  const restored = document.querySelectorAll(
+    'input[type="checkbox"][name="types"]:checked'
+  );
+  if (restored.length > 2) {
+    restored.forEach((box, index) => {
+      if (index >= 2) box.checked = false;
+    });
+    if (status) {
+      status.textContent =
+        "Only two types can be selected. Extra types were unchecked.";
+    }
+  }
   boxes.forEach((box) => {
     box.addEventListener("change", () => {
       const checked = document.querySelectorAll('input[type="checkbox"][name="types"]:checked');
