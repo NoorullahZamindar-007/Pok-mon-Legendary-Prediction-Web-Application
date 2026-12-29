@@ -1102,3 +1102,43 @@ if (elements.Total.value !== 430) {
         [node, "-e", script, str(app_js)], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_restored_third_type_is_unchecked_on_load():
+    # Browsers can restore three ticked type boxes without firing
+    # change; the form showed three types while the server kept only
+    # the first two. app.js must uncheck extras on load and announce.
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = """
+const fs = require("fs");
+const mk = () => ({ checked: true, listeners: {},
+  addEventListener(name, fn) { this.listeners[name] = fn; } });
+const boxes = [mk(), mk(), mk()];
+const status = { textContent: "" };
+global.document = {
+  readyState: "complete",
+  getElementById: (id) => (id === "types-status" ? status : null),
+  querySelectorAll: (sel) =>
+    sel.includes(":checked") ? boxes.filter((b) => b.checked) : boxes,
+  addEventListener: () => {},
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+if (!boxes[0].checked || !boxes[1].checked || boxes[2].checked) {
+  console.error("checked=" + boxes.map((b) => b.checked));
+  process.exit(1);
+}
+if (!status.textContent.includes("Only two types")) {
+  console.error("status=" + status.textContent);
+  process.exit(1);
+}
+"""
+    app_js = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
+    result = subprocess.run(
+        [node, "-e", script, str(app_js)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
