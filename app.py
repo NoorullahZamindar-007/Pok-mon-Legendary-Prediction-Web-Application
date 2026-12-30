@@ -317,15 +317,24 @@ def build_feature_vector(form, features):
     # entered Total is still honoured. An unparseable or non-finite
     # Total ("abc", "nan") is no more usable than a blank one, so it
     # derives too instead of falling back to Total=0 via to_float.
+    # An overflowing magnitude ("1e999") is different, as in
+    # to_float: Total=9999 clamps to 1530, so 1e999 must clamp too
+    # instead of deriving the stats' sum as if it were blank (and
+    # -1e999 clamps to 0). Only a literal inf/nan derives.
     base_stats = {
         name: to_float(form.get(name), 0, minimum=0, maximum=255)
         for name in ("HP", "Attack", "Defense", "Sp_Atk", "Sp_Def", "Speed")
     }
+    raw_total = form.get("Total")
     try:
-        parsed_total = float(form.get("Total"))
+        parsed_total = float(raw_total)
     except (TypeError, ValueError):
         parsed_total = None
-    if parsed_total is None or not math.isfinite(parsed_total):
+    if parsed_total is not None and math.isinf(parsed_total) and (
+        "inf" not in str(raw_total).strip().lower()
+    ):
+        put("Total", 1530.0 if parsed_total > 0 else 0.0)
+    elif parsed_total is None or not math.isfinite(parsed_total):
         put("Total", sum(base_stats.values()))
     else:
         put("Total", max(0.0, min(1530.0, parsed_total)))
@@ -349,7 +358,11 @@ def build_feature_vector(form, features):
     # Pr_Male field at e.g. 0.875 used to send that combination the
     # model never saw; force the imputed value the same way.
     if has_gender:
-        pr_male = max(0.0, min(1.0, to_float(form.get("Pr_Male"), 0.5)))
+        # Pass the bounds into to_float (instead of clamping only
+        # outside it) so an overflowing Pr_Male=1e999 clamps to 1.0
+        # like Pr_Male=2 does, instead of falling back to the 0.5
+        # default; -1e999 clamps to 0.0 the same way.
+        pr_male = to_float(form.get("Pr_Male"), 0.5, minimum=0.0, maximum=1.0)
     else:
         pr_male = 0.5
     put("Pr_Male", pr_male)
