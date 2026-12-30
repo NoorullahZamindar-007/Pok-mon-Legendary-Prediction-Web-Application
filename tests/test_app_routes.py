@@ -1142,3 +1142,16 @@ if (!status.textContent.includes("Only two types")) {
         [node, "-e", script, str(app_js)], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_pr_male_step_allows_real_gender_ratios(client):
+    # Real gender ratios are eighths (0.125 / 0.875 for the
+    # 87.5%-male starters). With step="0.01" the browser's step
+    # validation refused to submit those values at all, so the
+    # commonest non-0.5 Pr_Male could never be entered through
+    # the form even though the server accepts it.
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'id="Pr_Male" name="Pr_Male" type="number" step="0.001"' in (
+        response.data
+    )
