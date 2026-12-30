@@ -41,7 +41,11 @@
 
             <div class="col-6">
               <label class="form-label" for="Pr_Male">Pr_Male (0..1)</label>
-              <input id="Pr_Male" name="Pr_Male" type="number" step="0.01" min="0" max="1" value="0.5" class="form-control" aria-describedby="pr-male-hint">
+              {# step 0.001, not 0.01: real gender ratios are eighths
+                 (0.125, 0.875 for the 87.5%-male starters), and a
+                 0.01 step made the browser refuse to submit those
+                 values at all (step mismatch). #}
+              <input id="Pr_Male" name="Pr_Male" type="number" step="0.001" min="0" max="1" value="0.5" class="form-control" aria-describedby="pr-male-hint">
               <div class="form-text" id="pr-male-hint">Genderless Pokémon are encoded as 0.5.</div>
             </div>
 

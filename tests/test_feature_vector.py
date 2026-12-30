@@ -833,6 +833,45 @@ def test_to_float_overflow_clamps_instead_of_defaulting():
     assert app.to_float("inf", 0, minimum=0, maximum=255) == 0.0
 
 
+def test_total_and_pr_male_overflow_clamps_instead_of_defaulting():
+    # Total and Pr_Male were the two numeric fields the overflow
+    # clamp missed: Total parsed separately and treated 1e999 as
+    # non-finite (deriving the stats' sum, 390, instead of clamping
+    # to 1530 like Total=9999), and Pr_Male clamped only outside
+    # to_float, so 1e999 fell back to the 0.5 default instead of
+    # clamping to 1.0 like Pr_Male=2. A literal inf keeps the old
+    # derive/default behaviour.
+    stats = {
+        "HP": "60",
+        "Attack": "70",
+        "Defense": "60",
+        "Sp_Atk": "70",
+        "Sp_Def": "60",
+        "Speed": "70",
+        "hasGender": "on",
+    }
+    _, x = app.build_feature_vector(
+        FakeForm({**stats, "Total": "1e999", "Pr_Male": "1e999"}),
+        FULL_FEATURES,
+    )
+    assert x["Total"] == 1530.0
+    assert x["Pr_Male"] == 1.0
+
+    _, x = app.build_feature_vector(
+        FakeForm({**stats, "Total": "-1e999", "Pr_Male": "-1e999"}),
+        FULL_FEATURES,
+    )
+    assert x["Total"] == 0.0
+    assert x["Pr_Male"] == 0.0
+
+    _, x = app.build_feature_vector(
+        FakeForm({**stats, "Total": "inf", "Pr_Male": "inf"}),
+        FULL_FEATURES,
+    )
+    assert x["Total"] == 390.0
+    assert x["Pr_Male"] == 0.5
+
+
 if __name__ == "__main__":
     # Kept at the end of the file: Python executes top to bottom, so a
     # block placed earlier runs before later tests are defined — the old
