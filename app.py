@@ -778,13 +778,23 @@ def top_feature_importances(model, features, limit=12):
                 value = float(importance)
             except (TypeError, ValueError):
                 continue
-            if math.isfinite(value):
+            # Importances are shares, so a negative value (from a
+            # degenerate/hand-rolled model) is as unusable as a
+            # non-finite one: it rendered as a negative bar on the
+            # dashboard chart instead of being dropped.
+            if math.isfinite(value) and value >= 0:
                 pairs.append((name, value))
     except TypeError:
         # feature_importances_ is a scalar or otherwise unsized: there
         # is no per-feature list to rank, so report "not available".
         return [], []
     pairs.sort(key=lambda x: x[1], reverse=True)
+    # A negative limit sliced from the end (pairs[:-1] dropped the
+    # least important feature instead of showing none), and a
+    # non-integer limit crashed the slice; neither is a usable
+    # "top N", so show nothing like the other unusable cases.
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        return [], []
     top = pairs[:limit]
     return [p[0] for p in top], [float(p[1]) for p in top]
 

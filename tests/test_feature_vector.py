@@ -883,3 +883,22 @@ if __name__ == "__main__":
         if _name.startswith("test_") and callable(_func):
             _func()
     print("all feature-vector tests pass")
+
+
+class _NegativeImportanceModel:
+    feature_names_in_ = ["A", "B", "C"]
+    feature_importances_ = [0.5, -0.2, 0.3]
+
+
+def test_top_feature_importances_drops_negative_and_bad_limit():
+    # Importances are shares: a negative value rendered as a
+    # negative dashboard bar, and a negative limit sliced from
+    # the end instead of showing none.
+    labels, values = app.top_feature_importances(
+        _NegativeImportanceModel(), ["A", "B", "C"]
+    )
+    assert labels == ["A", "C"]
+    assert values == [0.5, 0.3]
+    assert app.top_feature_importances(
+        _NegativeImportanceModel(), ["A", "B", "C"], limit=-1
+    ) == ([], [])
