@@ -166,6 +166,24 @@ def test_to_int_clamps_to_range():
     assert app.to_int(None, 1, minimum=1, maximum=8) == 1
 
 
+def test_to_int_clamps_digit_strings_beyond_int_parse_limit():
+    # int() refuses strings over Python's 4300-digit parse limit, so
+    # a 5000-digit Generation used to fall back to the default 1
+    # while Generation=999 clamps to the maximum — a huge number
+    # silently became the smallest generation. Clamp it like the
+    # overflowing float fields instead; leading zeros are not
+    # magnitude, so a long zero-padded 9 is still 9.
+    assert app.to_int("9" * 5000, 1, minimum=1, maximum=9) == 9
+    assert app.to_int("-" + "9" * 5000, 5, minimum=1, maximum=9) == 1
+    assert app.to_int("+" + "9" * 5000, 1, minimum=1, maximum=9) == 9
+    assert app.to_int("0" * 5000 + "9", 1, minimum=1, maximum=9) == 9
+    # Junk that merely looks long still falls back to the default.
+    assert app.to_int("9__" + "9" * 5000, 1, minimum=1, maximum=9) == 1
+    form = FakeForm({"Generation": "9" * 5000})
+    _, x = app.build_feature_vector(form, FULL_FEATURES)
+    assert x["Generation"] == 9.0
+
+
 def test_to_float_clamps_to_maximum():
     assert app.to_float("99999", 45.0, minimum=0, maximum=255) == 255.0
     assert app.to_float("100", 45.0, minimum=0, maximum=255) == 100.0

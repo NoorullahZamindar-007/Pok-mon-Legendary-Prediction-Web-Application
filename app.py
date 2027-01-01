@@ -240,13 +240,38 @@ def to_int(val, default=0, minimum=None, maximum=None):
     silently truncated it to 3, so it now falls back to default
     instead of quietly changing the user's input.
     """
-    try:
-        if val is None or str(val).strip() == "":
+    raw = "" if val is None else str(val).strip()
+    # A digit string longer than Python's int-parsing limit (4300
+    # digits by default, well inside the 16 KB form cap) makes int()
+    # raise ValueError, so Generation=999...9 (5000 digits) fell
+    # back to the default 1 while Generation=999 (or an overflowing
+    # float field) clamps to the maximum. It is a huge number, not
+    # a non-number: clamp it to the nearer bound like to_float
+    # does. Leading zeros carry no magnitude, so strip them before
+    # judging length — "000...09" is still just 9.
+    digits = raw[1:] if raw[:1] in ("+", "-") else raw
+    if (
+        digits
+        and all(c.isdecimal() or c == "_" for c in digits)
+        and not digits.startswith("_")
+        and not digits.endswith("_")
+        and "__" not in digits
+    ):
+        significant = digits.replace("_", "").lstrip("0")
+        if len(significant) > 18:
+            bound = minimum if raw.startswith("-") else maximum
+            return int(bound) if bound is not None else int(default)
+        # Parse the significant digits, not raw: int() counts the
+        # leading zeros toward its digit limit too, so a zero-padded
+        # "000...09" raised and fell back to the default as well.
+        result = int(significant or "0", 10)
+        if raw.startswith("-"):
+            result = -result
+    else:
+        try:
+            result = int(raw, 10) if raw else int(default)
+        except Exception:
             result = int(default)
-        else:
-            result = int(str(val).strip(), 10)
-    except Exception:
-        result = int(default)
     if minimum is not None:
         result = max(minimum, result)
     if maximum is not None:
