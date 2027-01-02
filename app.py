@@ -183,7 +183,17 @@ def get_features():
 
 def model_unavailable():
     """Friendly 503 response used when the model could not be loaded."""
-    return render_template("model_error.html", error=_model_error), 503
+    # _model_error is shared state: under the threaded server a
+    # concurrent request's retry clears it (get_model resets it before
+    # reloading) while this request is between get_model() returning
+    # None and rendering here, so the page could show the literal
+    # text "None" instead of an explanation. Fall back to a generic
+    # message when the recorded reason has been cleared that way.
+    error = _model_error or (
+        "The model file could not be loaded. Train the model with "
+        "Pokemon.ipynb and place pokemon_model.pickle next to app.py."
+    )
+    return render_template("model_error.html", error=error), 503
 
 TYPE_FEATURES = [
     "Dark", "Dragon", "Electric", "Fighting", "Fire", "Flying",

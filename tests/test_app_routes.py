@@ -577,6 +577,26 @@ def test_index_and_dashboard_render_model_error_page_when_model_unavailable(
     assert b"Prediction model unavailable" in dashboard_response.data
 
 
+def test_model_error_page_never_renders_none_when_error_cleared(
+    client, monkeypatch
+):
+    # _model_error is shared state: under the threaded server a
+    # concurrent request's retry clears it (get_model resets it
+    # before reloading) while another request is between get_model()
+    # returning None and rendering the 503 page, so the page showed
+    # the literal text "None" instead of an explanation. Simulate
+    # that interleaving by leaving _model_error cleared.
+    monkeypatch.setattr(app, "get_model", lambda: None)
+    monkeypatch.setattr(app, "_model_error", None)
+
+    response = client.get("/")
+
+    assert response.status_code == 503
+    assert b"Prediction model unavailable" in response.data
+    assert b"The model file could not be loaded" in response.data
+    assert b">None<" not in response.data
+
+
 def test_server_error_renders_error_page(client, monkeypatch):
     def _boom():
         raise RuntimeError("boom")
